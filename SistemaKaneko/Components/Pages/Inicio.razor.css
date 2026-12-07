@@ -1,0 +1,69 @@
+/* Painel da tela inicial: cards de resumo + listas. Cores e bordas do tema (cadastros.css). */
+
+.painel-cards {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
+    gap: 12px;
+    margin-bottom: 16px;
+}
+
+.painel-card {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    padding: 14px 16px;
+    background: #fff;
+    border: 1px solid var(--k-borda);
+    border-radius: 8px;
+    color: var(--k-texto);
+    text-decoration: none;
+    transition: border-color .12s ease;
+}
+
+    .painel-card:hover {
+        border-color: #a9bedb;
+        color: var(--k-texto);
+    }
+
+.painel-card-titulo {
+    color: var(--k-texto-suave);
+    font-size: 13px;
+}
+
+.painel-card-valor {
+    margin: 2px 0;
+    font-size: 22px;
+    font-weight: 600;
+    line-height: 1.25;
+    font-variant-numeric: tabular-nums;
+}
+
+.painel-card-sub {
+    color: var(--k-texto-suave);
+    font-size: 13px;
+}
+
+/* Só o que exige ação ganha cor: contas vencidas. */
+.painel-alerta .painel-card-valor {
+    color: var(--k-perigo);
+}
+
+.painel-listas {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(620px, 1fr));
+    gap: 16px;
+    align-items: start;
+}
+
+.painel-lista-titulo {
+    padding: 11px 14px;
+    border-bottom: 1px solid var(--k-borda);
+    color: var(--k-texto);
+    font-size: 14px;
+    font-weight: 600;
+}
+
+.painel-vencida {
+    color: var(--k-perigo) !important;
+    font-weight: 500;
+}

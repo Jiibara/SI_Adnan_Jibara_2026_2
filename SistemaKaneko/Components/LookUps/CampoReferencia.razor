@@ -1,0 +1,58 @@
+@inject ILogger<CampoReferencia> Logger
+
+@* Campo somente leitura + botão "Pesquisar" que mostra o nome de um registro a partir do id.
+   Base dos XxxField (ClienteField, ProdutoField...): cada um só informa como buscar o texto pelo id. *@
+
+<LookupField Value="@texto"
+             Placeholder="@Placeholder"
+             Disabled="@Disabled"
+             OnSearch="OnSearch" />
+
+@code {
+    // Id do registro selecionado; 0 ou negativo deixa o campo vazio.
+    [Parameter] public int Value { get; set; }
+
+    // Busca o texto exibido para o id (ex.: repositório.ObterAsync(id)?.Nome). Null = não encontrado.
+    [Parameter, EditorRequired] public Func<int, Task<string?>> Carregar { get; set; } = default!;
+
+    [Parameter] public string Placeholder { get; set; } = "";
+    [Parameter] public bool Disabled { get; set; }
+    [Parameter] public EventCallback OnSearch { get; set; }
+
+    private string texto = "";
+    private int carregadoPara;
+
+    protected override async Task OnParametersSetAsync()
+    {
+        if (Value <= 0)
+        {
+            texto = "";
+            carregadoPara = 0;
+            return;
+        }
+
+        if (carregadoPara == Value) return;
+
+        var id = Value;
+
+        try
+        {
+            var resultado = await Carregar(id);
+
+            // O valor mudou enquanto buscava: a resposta antiga não pode sobrescrever a nova.
+            if (id != Value) return;
+
+            texto = resultado ?? "";
+            carregadoPara = resultado is null ? 0 : id;
+        }
+        catch (Exception ex)
+        {
+            Logger.LogWarning(ex, "Falha ao carregar o registro {Id} do campo {Campo}", id, Placeholder);
+
+            if (id != Value) return;
+
+            texto = "";
+            carregadoPara = 0;
+        }
+    }
+}

@@ -1,0 +1,107 @@
+@inherits LookupBase
+@using System.Globalization
+@using SistemaKaneko.Models
+@using SistemaKaneko.Data
+@inject OrdemServicoRepository OrdensRepo
+@inject ILogger<OsFaturamentoLookup> Logger
+
+@* Lista as OS que ainda podem gerar a nota do tipo informado:
+   fechadas, com serviços (nota de serviço) ou produtos aprovados (nota de saída) e sem nota ativa desse tipo. *@
+
+<LookupModal Titulo="Consulta de Ordens de Serviço"
+             Subtitulo="@Subtitulo"
+             OnFechar="Fechar"
+             @bind-Pesquisa="pesquisa"
+             Placeholder="Pesquisar número da OS ou cliente"
+             Itens="@Filtrados"
+             Carregando="@carregando"
+             TextoCarregando="Carregando ordens de serviço..."
+             TituloVazio="Nenhuma OS disponível para faturar"
+             DescricaoVazio="@DescricaoVazio">
+    <Cabecalho>
+        <tr>
+            <th class="text-right">OS</th>
+            <th>Cliente</th>
+            <th>Atendimento</th>
+            <th>Situação</th>
+            <th class="text-right">@(EhServico ? "Valor dos serviços" : "Valor dos produtos")</th>
+            <th></th>
+        </tr>
+    </Cabecalho>
+    <Linha Context="os">
+        <tr @key="os.NumeroOs">
+            <td class="text-right mono">@os.NumeroOs</td>
+            <td class="cell-name">@os.Cliente</td>
+            <td>@(os.DataAtendimento?.ToString("dd/MM/yyyy", Br) ?? "—")</td>
+            <td>@os.Situacao</td>
+            <td class="text-right mono">@os.Valor.ToString("C2", Br)</td>
+            <td class="text-right">
+                <button type="button" class="btn-action btn-select"
+                        @onclick="() => Selecionar(os)">
+                    Selecionar
+                </button>
+            </td>
+        </tr>
+    </Linha>
+</LookupModal>
+
+<ToastMessage Message="@MensagemToast" IsError="@(!ToastSucesso)" OnClose="FecharToast" />
+
+@code {
+    [Parameter] public EventCallback<OsFaturavel> OnSelect { get; set; }
+    [Parameter] public EventCallback OnClose { get; set; }
+
+    // TiposNotaSaida.Produto (nota de saída) ou TiposNotaSaida.Servico (nota de serviço).
+    [Parameter, EditorRequired] public string TipoNota { get; set; } = TiposNotaSaida.Produto;
+
+    // Quando maior que zero, lista apenas as OS desse cliente.
+    [Parameter] public int IdCliente { get; set; }
+
+    [Parameter] public string Subtitulo { get; set; } = "Selecione a ordem de serviço";
+
+    private List<OsFaturavel> ordens = [];
+    private string pesquisa = "";
+    private bool carregando = true;
+
+    private bool EhServico => TipoNota == TiposNotaSaida.Servico;
+
+    private string DescricaoVazio => EhServico
+        ? "Só aparecem OS fechadas, com serviços e ainda sem nota de serviço."
+        : "Só aparecem OS fechadas, com produtos aprovados e ainda sem nota de saída.";
+
+    private List<OsFaturavel> Filtrados
+    {
+        get
+        {
+            var f = (pesquisa ?? "").Trim();
+
+            return ordens
+                .Where(o => IdCliente <= 0 || o.IdCliente == IdCliente)
+                .Where(o => f.Length == 0 ||
+                            $"{o.NumeroOs} {o.Cliente}".Contains(f, StringComparison.OrdinalIgnoreCase))
+                .ToList();
+        }
+    }
+
+    protected override async Task OnInitializedAsync()
+    {
+        try
+        {
+            ordens = await OrdensRepo.ListarFaturaveisAsync(TipoNota);
+        }
+        catch (Exception ex)
+        {
+            Logger.LogError(ex, "Falha ao listar OS para faturamento");
+            ordens = [];
+            MostrarToast("Não foi possível carregar as ordens de serviço.", false);
+        }
+        finally
+        {
+            carregando = false;
+        }
+    }
+
+    private Task Fechar() => OnClose.InvokeAsync();
+
+    private Task Selecionar(OsFaturavel os) => OnSelect.InvokeAsync(os);
+}

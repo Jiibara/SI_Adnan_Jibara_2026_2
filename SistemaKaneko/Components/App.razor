@@ -1,0 +1,44 @@
+﻿<!DOCTYPE html>
+<html lang="pt-BR">
+
+<head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <base href="/" />
+    <link rel="stylesheet" href="bootstrap/bootstrap.min.css" />
+    <link rel="stylesheet" href="app.css?v=3" />
+    <link rel="stylesheet" href="css/cadastros.css?v=4" />
+    <link rel="stylesheet" href="SistemaKaneko.styles.css?v=3" />
+    <link rel="icon" type="image/png" href="favicon.png" />
+    <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/flatpickr@4.6.13/dist/flatpickr.min.css" />
+    <HeadOutlet @rendermode="ModoRenderizacao" />
+</head>
+
+<body>
+    <Routes @rendermode="ModoRenderizacao" />
+    <script src="https://cdn.jsdelivr.net/npm/flatpickr@4.6.13/dist/flatpickr.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/flatpickr@4.6.13/dist/l10n/pt.js"></script>
+    <script src="js/date-picker.js?v=3"></script>
+    <script src="js/modal-keys.js"></script>
+    <script src="js/campo-senha.js?v=1"></script>
+    <script src="js/campo-numero.js?v=1"></script>
+    <script src="_framework/blazor.web.js"></script>
+</body>
+
+</html>
+
+@code {
+    [CascadingParameter] private HttpContext HttpContext { get; set; } = default!;
+
+    // O app inteiro roda interativo numa única conexão (circuito): trocar de página não faz
+    // nova requisição HTTP nem pré-renderiza (o que executava as consultas ao banco duas vezes).
+    // Login e Error ficam estáticos porque usam o HttpContext (SignInAsync / TraceIdentifier),
+    // assim como a recuperação de senha (anônima; usa o IP e o endereço da requisição).
+    private IComponentRenderMode? ModoRenderizacao =>
+        HttpContext.Request.Path.StartsWithSegments("/login") ||
+        HttpContext.Request.Path.StartsWithSegments("/esqueceusenha") ||
+        HttpContext.Request.Path.StartsWithSegments("/redefinirsenha") ||
+        HttpContext.Request.Path.StartsWithSegments("/Error")
+            ? null
+            : new InteractiveServerRenderMode(prerender: false);
+}

@@ -1,0 +1,186 @@
+﻿
+@inherits LookupBase
+@using SistemaKaneko.Models
+@using SistemaKaneko.Data
+@using SistemaKaneko.Components.Pages.Servicos
+@inject ProcedimentosRepository ProcedimentosRepo
+@inject ILogger<ProcedimentoLookup> Logger
+
+<ModalKeys OnEscape="Fechar" />
+<ModalShell Title="Consulta de Procedimentos"
+            OverlayClass="overlay-top"
+            ModalClass="modal-wide"
+            OnRequestClose="Fechar">
+    <HeaderContent>
+        <span class="modal-subtitle">@Subtitulo</span>
+    </HeaderContent>
+
+    <ChildContent>
+        <div class="country-toolbar">
+            <SearchBox @bind-Value="pesquisa"
+                       Placeholder="Pesquisar procedimento" />
+
+            @if (PermitirCadastro && Pode(ModulosSistema.Procedimentos, Acao.Incluir))
+            {
+                <button type="button"
+                        class="btn-primary btn-small"
+                        @onclick="AbrirCadastro">
+                    + Novo Procedimento
+                </button>
+            }
+        </div>
+
+        <div class="country-table-container">
+            @if (carregando)
+            {
+                <div class="loading">Carregando procedimentos...</div>
+            }
+            else if (Filtrados.Count == 0)
+            {
+                <EmptyState Title="Nenhum procedimento encontrado"
+                            Compact="true"
+                            Icon="" />
+            }
+            else
+            {
+                <table class="data-table">
+                    <thead>
+                        <tr>
+                            <th class="text-right">Cód.</th>
+                            <th>Procedimento</th>
+                            <th>Situação</th>
+                            <th></th>
+                        </tr>
+                    </thead>
+
+                    <tbody>
+                        @foreach (var e in Filtrados)
+                        {
+                            <tr @key="e.IdProcedimento">
+                                <td class="text-right mono">
+                                    @e.IdProcedimento
+                                </td>
+
+                                <td class="cell-name">
+                                    @(e.Procedimento ?? "—")
+                                </td>
+
+                                <td>
+                                    <StatusBadge Ativo="@e.Ativo" />
+                                </td>
+
+                                <td class="text-right">
+                                    <button type="button"
+                                            class="btn-action btn-select"
+                                            disabled="@(e.Ativo != true)"
+                                            @onclick="() => Selecionar(e)">
+                                        Selecionar
+                                    </button>
+                                </td>
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+            }
+        </div>
+    </ChildContent>
+
+    <FooterContent>
+        <button type="button"
+                class="btn-secondary"
+                @onclick="Fechar">
+            Fechar
+        </button>
+    </FooterContent>
+</ModalShell>
+
+@if (cadastrando)
+{
+    <CadastroEmbutido>
+        <ProcedimentosPagina Embutido="true" OnCadastrado="CadastradoAsync" OnFechado="() => cadastrando = false" />
+    </CadastroEmbutido>
+}
+
+<ToastMessage Message="@MensagemToast"
+              IsError="@(!ToastSucesso)"
+              OnClose="FecharToast" />
+
+@code {
+    [Parameter] public EventCallback<Procedimentos> OnSelect { get; set; }
+    [Parameter] public EventCallback OnClose { get; set; }
+
+    // Exibe o botão "+ Novo Procedimento".
+    [Parameter] public bool PermitirCadastro { get; set; } = true;
+
+    [Parameter] public string Subtitulo { get; set; } = "Selecione o procedimento";
+
+    private List<Procedimentos> procedimentos = [];
+
+    private string pesquisa = "";
+
+    private bool carregando = true;
+    private bool cadastrando;
+
+    private List<Procedimentos> Filtrados
+    {
+        get
+        {
+            var f = (pesquisa ?? "").Trim();
+
+            return procedimentos
+                .Where(e =>
+                    f.Length == 0 ||
+                    $"{e.IdProcedimento} {e.Procedimento}"
+                        .Contains(f, StringComparison.OrdinalIgnoreCase))
+                .OrderBy(e => e.Procedimento ?? "")
+                .ToList();
+        }
+    }
+
+    protected override async Task OnInitializedAsync() => await CarregarAsync();
+
+    private async Task CarregarAsync()
+    {
+        carregando = true;
+        try
+        {
+            var resultado = await ProcedimentosRepo.ListarAsync();
+            procedimentos = resultado?.ToList() ?? [];
+        }
+        catch (Exception ex)
+        {
+            Logger.LogError(ex, "Falha ao listar procedimentos");
+
+            procedimentos = [];
+
+            MostrarToast(
+                "Não foi possível carregar os procedimentos.",
+                false);
+        }
+        finally
+        {
+            carregando = false;
+        }
+    }
+
+    private Task Fechar() => OnClose.InvokeAsync();
+
+    private Task Selecionar(Procedimentos procedimento) =>
+        OnSelect.InvokeAsync(procedimento);
+
+    // ===== "+ Novo": cadastro completo (ProcedimentosPagina embutida) =====
+
+    private void AbrirCadastro()
+    {
+        if (SemPermissao(ModulosSistema.Procedimentos, Acao.Incluir)) return;
+        cadastrando = true;
+    }
+
+    private async Task CadastradoAsync(int id)
+    {
+        cadastrando = false;
+        await CarregarAsync();
+        var novo = procedimentos.FirstOrDefault(x => x.IdProcedimento == id);
+        await SelecionarCadastradoAsync(novo, novo?.Ativo, OnSelect);
+    }
+}

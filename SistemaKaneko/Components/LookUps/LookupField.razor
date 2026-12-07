@@ -1,0 +1,11 @@
+<div class="country-select">
+    <input class="form-input" value="@Value" placeholder="@Placeholder" readonly />
+    <button type="button" class="btn-search-country" @onclick="OnSearch" disabled="@Disabled">Pesquisar</button>
+</div>
+
+@code {
+    [Parameter] public string? Value { get; set; }
+    [Parameter] public string Placeholder { get; set; } = "";
+    [Parameter] public bool Disabled { get; set; }
+    [Parameter] public EventCallback OnSearch { get; set; }
+}

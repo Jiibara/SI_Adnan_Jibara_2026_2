@@ -1,0 +1,1642 @@
+﻿@page "/notasentrada"
+@attribute [Modulo(ModulosSistema.NotasEntrada)]
+@attribute [Microsoft.AspNetCore.Authorization.Authorize]
+@inherits FormularioBase
+@using System.ComponentModel.DataAnnotations
+@using System.Globalization
+@using Microsoft.AspNetCore.Components.Forms
+@using Npgsql
+@using SistemaKaneko.Models
+@using SistemaKaneko.Data
+@using SistemaKaneko.Components
+@using SistemaKaneko.Components.LookUps
+@using ProdutoModel = SistemaKaneko.Models.Produtos
+@inject NotaEntradaRepository NotasRepo
+@inject CompraRepository ComprasRepo
+@inject CondicoesPagamentoRepository CondicaoRepo
+@inject ILogger<NotasEntradaPagina> Logger
+
+<PageTitle>Notas de Entrada</PageTitle>
+
+<style>
+    .modal-wide.modal-nota,
+    .modal-nota {
+        width: min(1600px, 96vw) !important;
+        max-width: 96vw !important;
+    }
+
+    .fs-plain {
+        border: 0;
+        padding: 0;
+        margin: 0;
+        min-width: 0;
+    }
+</style>
+
+<div class="page-container">
+    <PageHeader Title="Notas de Entrada"
+                Label="MOVIMENTOS"
+                Description="Consulta de notas de entrada">
+        <Action>
+            @if (Pode(ModulosSistema.NotasEntrada, Acao.Incluir))
+            {
+                <button type="button" class="btn-primary" @onclick="Novo" disabled="@mostrandoForm">
+                    <span>+</span> Nova Nota
+                </button>
+            }
+        </Action>
+    </PageHeader>
+
+    <TabelaCadastro Itens="@Filtrados"
+                    @bind-Filtro="filtro"
+                    Placeholder="Pesquisar número, série, modelo, fornecedor ou situação..."
+                    Carregando="@carregando"
+                    TextoCarregando="Carregando notas de entrada..."
+                    TituloVazio="Nenhuma nota encontrada"
+                    DescricaoVazio="Cadastre uma nova nota ou altere sua pesquisa.">
+        <Cabecalho>
+            <tr>
+                <th class="text-right">Modelo</th>
+                <th class="text-right">Série</th>
+                <th class="text-right">Número</th>
+                <th>Fornecedor</th>
+                <th>Emissão</th>
+                <th class="text-right">Valor Total</th>
+                <th>Situação</th>
+                <th class="text-right">Ações</th>
+            </tr>
+        </Cabecalho>
+        <Linha Context="n">
+            <tr @key="@($"{n.Numero}|{n.Modelo}|{n.Serie}|{n.IdFornecedor}")">
+                <td class="text-right mono">@n.Modelo</td>
+                <td class="text-right mono">@n.Serie</td>
+                <td class="text-right mono">@n.Numero</td>
+                <td class="cell-name">@NomeFornecedor(n)</td>
+                <td>@n.DataEmissao.ToString("dd/MM/yyyy", Br)</td>
+                <td class="text-right mono">@n.ValorTotal.ToString("C2", Br)</td>
+                <td>
+                    <span class="status-badge @SituacaoNota.Classe(n.Situacao)">
+                        @SituacaoNota.Rotulo(n.Situacao)
+                    </span>
+                </td>
+                <td class="text-right">
+                    @if (EhPendente(n) && Pode(ModulosSistema.NotasEntrada, Acao.Editar))
+                    {
+                        <button type="button" class="btn-secondary"
+                                @onclick="() => EditarAsync(n)">
+                            Editar
+                        </button>
+                    }
+                    @if (!EhCancelada(n) && Pode(ModulosSistema.NotasEntrada, Acao.Cancelar))
+                    {
+                        <button type="button" class="btn-secondary"
+                                @onclick="() => AbrirCancelamentoAsync(n)">
+                            Cancelar
+                        </button>
+                    }
+                </td>
+            </tr>
+        </Linha>
+        <Rodape>
+            <span>Total de notas: <strong>@(todos?.Count ?? 0)</strong></span>
+        </Rodape>
+    </TabelaCadastro>
+</div>
+
+@if (mostrandoForm)
+{
+    <EditForm @ref="editForm" Model="form">
+        <DataAnnotationsValidator />
+        <ModalKeys OnEscape="TentarFechar" />
+
+        <ModalShell Title="@TituloModal"
+                    ModalClass="modal-wide modal-nota"
+                    OnRequestClose="TentarFechar">
+            <HeaderContent>
+                <div class="modal-header-status">
+                    <span class="modal-badge @(Cancelando ? "badge-edit" : form.Novo ? "badge-new" : "badge-edit")">
+                        @(Cancelando ? "CANCELAR" : form.Novo ? "INSERIR" : "ALTERAR")
+                    </span>
+                </div>
+            </HeaderContent>
+
+            <ChildContent>
+                <div class="form-stack">
+                    <div class="form-section">
+
+                        @if (Cancelando)
+                        {
+                            <div style="background:#fff7ed;border:1px solid #fed7aa;border-radius:10px;color:#b45309;padding:14px 16px;margin-bottom:12px">
+                                Ao cancelar uma nota <strong>CONFERIDA</strong>, as contas a pagar são canceladas
+                                (a operação é bloqueada se houver conta paga) e o estoque/custo médio é restaurado.
+                            </div>
+
+                                <div class="form-grid" style="--cols: 1fr; margin-bottom:12px">
+                                    <div class="field">
+                                        <label>Motivo do cancelamento <span>*</span></label>
+                                        <InputUpper class="form-input"
+                                                    Multiline="true"
+                                                    Rows="3"
+                                                    MaxLength="150"
+                                                    @bind-Value="motivoCancelamento" />
+                                        <small>@(motivoCancelamento?.Length ?? 0)/150</small>
+                                    </div>
+                                </div>
+                        }
+
+                        @* ===== Chave da nota ===== *@
+                        <div class="form-grid" style="--cols: 90px 80px 130px 100px minmax(260px, 1fr) 160px 160px">
+                            <div class="field">
+                                <label>Modelo <span>*</span></label>
+                                <InputText class="form-input"
+                                           maxlength="2"
+                                           @bind-Value="form.Modelo"
+                                           disabled="@(Cancelando || ChaveBloqueada || ParcelasBloqueadas)" />
+                                <ValidationMessage For="@(() => form.Modelo)" />
+                            </div>
+
+                            <div class="field">
+                                <label>Série <span>*</span></label>
+                                <InputText class="form-input"
+                                           maxlength="3"
+                                           @bind-Value="form.Serie"
+                                           disabled="@(Cancelando || ChaveBloqueada || ParcelasBloqueadas)" />
+                                <ValidationMessage For="@(() => form.Serie)" />
+                            </div>
+
+                            <div class="field">
+                                <label>Número <span>*</span></label>
+                                <InputText class="form-input"
+                                           maxlength="9"
+                                           @bind-Value="form.Numero"
+                                           disabled="@(Cancelando || ChaveBloqueada || ParcelasBloqueadas)" />
+                                <ValidationMessage For="@(() => form.Numero)" />
+                            </div>
+
+                            <div class="field">
+                                <label>Código</label>
+                                <input class="form-input text-right"
+                                       style="background-color:#eef2f7"
+                                       value="@(form.IdFornecedor > 0 ? form.IdFornecedor.ToString() : "")"
+                                       readonly />
+                            </div>
+
+                            <div class="field">
+                                <label>Fornecedor <span>*</span></label>
+                                <FornecedorField Value="@form.IdFornecedor"
+                                                 Placeholder="Selecione um fornecedor..."
+                                                 Disabled="@(Cancelando || ChaveBloqueada || ParcelasBloqueadas)"
+                                                 OnSearch="AbrirConsultaFornecedores" />
+                                <ValidationMessage For="@(() => form.IdFornecedor)" />
+                            </div>
+
+                            <div class="field">
+                                <label>Data emissão <span>*</span></label>
+                                <DatePicker Value="@form.DataEmissao"
+                                            ValueChanged="AoMudarDataEmissao"
+                                            MaxDate="@DateTime.Today"
+                                            Disabled="@(Cancelando || !ChaveInformada || ChaveBloqueada || ParcelasBloqueadas)"
+                                            CssClass="form-input" />
+                                @if (!string.IsNullOrEmpty(erroDataEmissao))
+                                {
+                                    <small style="color:#dc2626">@erroDataEmissao</small>
+                                }
+                            </div>
+
+                            <div class="field">
+                                <label>Data chegada</label>
+                                <fieldset class="fs-plain" disabled="@(Cancelando || !ChaveInformada || ChaveBloqueada || ParcelasBloqueadas)">
+                                    <DatePicker Value="@form.DataChegada"
+                                                ValueChanged="AoMudarDataChegada"
+                                                MinDate="@form.DataEmissao"
+                                                MaxDate="@DateTime.Today"
+                                                CssClass="form-input" />
+                                </fieldset>
+                                @if (!string.IsNullOrEmpty(erroDataChegada))
+                                {
+                                    <small style="color:#dc2626">@erroDataChegada</small>
+                                }
+                            </div>
+                        </div>
+
+                        @* ===== Pedido de compra ===== *@
+                        <div class="form-grid" style="--cols: minmax(280px, 420px); margin-top:12px">
+                            <div class="field">
+                                <label>Pedido de compra</label>
+                                <LookupField Value="@(form.NumeroCompra > 0 ? $"Pedido {form.NumeroCompra}" : "")"
+                                             Placeholder="Nenhum pedido vinculado"
+                                             Disabled="@(Cancelando || !ChaveInformada || !form.Novo || ParcelasBloqueadas)"
+                                             OnSearch="AbrirConsultaPedidos" />
+                            </div>
+                        </div>
+
+                        @* ===== Adicionar item ===== *@
+                        @if (!Cancelando)
+                        {
+                            @if (ChaveInformada)
+                            {
+                                <div class="item-draft" style="background:#f8faff;border:1px solid #e2e6ed;border-radius:10px;padding:14px 16px;margin-top:12px">
+                                    <strong>Adicionar item</strong>
+
+                                    <div class="form-grid" style="--cols: minmax(220px, 1.5fr) 70px 110px 130px 110px 130px 130px 140px auto; align-items:end; margin-top:8px">
+                                        <div class="field">
+                                            <label>Produto <span>*</span></label>
+                                            <ProdutoField Value="@draft.IdProduto"
+                                                          Placeholder="Selecione um produto..."
+                                                          OnSearch="AbrirConsultaProdutos" />
+                                        </div>
+
+                                        <div class="field">
+                                            <label>Unidade</label>
+                                            <input class="form-input"
+                                                   value="@(string.IsNullOrEmpty(draft.Unidade) ? "-" : draft.Unidade)"
+                                                   readonly />
+                                        </div>
+
+                                        <div class="field">
+                                            <label>Quantidade</label>
+                                            <InputNumero class="form-input text-right"
+                                                         @bind-Value="draft.Quantidade"
+                                                         @bind-Value:after="AoMudarQuantidadeOuValor"
+                                                         disabled="@ParcelasBloqueadas" />
+                                        </div>
+
+                                        <div class="field">
+                                            <label>Valor unitário</label>
+                                            <InputNumero class="form-input text-right"
+                                                         @bind-Value="draft.ValorUnitario"
+                                                         @bind-Value:after="AoMudarQuantidadeOuValor"
+                                                         disabled="@ParcelasBloqueadas" />
+                                        </div>
+
+                                        <div class="field">
+                                            <label>Desconto (%)</label>
+                                            <InputNumero class="form-input text-right"
+                                                         @bind-Value="draft.DescontoPercentual"
+                                                         @bind-Value:after="AoMudarDescontoPercentual"
+                                                         disabled="@ParcelasBloqueadas" />
+                                        </div>
+
+                                        <div class="field">
+                                            <label>Desconto unitário (R$)</label>
+                                            <InputNumero class="form-input text-right"
+                                                         @bind-Value="draft.DescontoValor"
+                                                         @bind-Value:after="AoMudarDescontoValor"
+                                                         disabled="@ParcelasBloqueadas" />
+                                            @if (draft.DescontoValor > (draft.ValorUnitario ?? 0) && draft.DescontoValor > 0)
+                                            {
+                                                <small style="color:#b45309">Desconto unitário maior que o valor unitário</small>
+                                            }
+                                        </div>
+
+                                        <div class="field">
+                                            <label>Valor total</label>
+                                            <input class="form-input text-right"
+                                                   value="@draft.Bruto.ToString("C2", Br)"
+                                                   readonly />
+                                        </div>
+
+                                        <div class="field">
+                                            <label>Valor c/ desconto</label>
+                                            <input class="form-input text-right"
+                                                   value="@draft.Liquido.ToString("C2", Br)"
+                                                   readonly />
+                                        </div>
+
+                                        <div class="field">
+                                            <label>&nbsp;</label>
+                                            <button type="button"
+                                                    class="btn-primary"
+                                                    @onclick="AdicionarItem"
+                                                    disabled="@ParcelasBloqueadas">
+                                                Adicionar
+                                            </button>
+                                        </div>
+                                    </div>
+                                </div>
+                            }
+                            else
+                            {
+                                <div style="background:#fff7ed;border:1px solid #fed7aa;border-radius:10px;color:#b45309;padding:14px 16px;margin-top:12px">
+                                    Preencha Modelo, Série, Número e selecione o Fornecedor antes de adicionar itens.
+                                </div>
+                            }
+                        }
+
+                        @* ===== Itens ===== *@
+                        <div class="table-scroll" style="margin-top:12px">
+                            <table class="data-table">
+                                <thead>
+                                    <tr>
+                                        <th>Produto</th>
+                                        <th>Unid.</th>
+                                        <th class="text-right">Qtd.</th>
+                                        <th class="text-right">Vlr. Unit.</th>
+                                        <th class="text-right">Vlr. Bruto</th>
+                                        <th class="text-right">Desconto</th>
+                                        <th class="text-right">Vlr. Líquido</th>
+                                        <th class="text-right">Rateio</th>
+                                        <th class="text-right">Custo Final (unit.)</th>
+                                        <th></th>
+                                    </tr>
+                                </thead>
+                                <tbody>
+                                    @if (form.Itens.Count == 0)
+                                    {
+                                        <tr>
+                                            <td colspan="10" class="text-center">Nenhum item adicionado.</td>
+                                        </tr>
+                                    }
+
+                                    @foreach (var item in form.Itens)
+                                    {
+                                        var descontoExcede = item.Bruto > 0 && item.DescontoValor >= item.Bruto;
+
+                                        <tr @key="item.IdProduto">
+                                            <td class="cell-name">
+                                                @(string.IsNullOrEmpty(item.Nome) ? $"Produto #{item.IdProduto}" : item.Nome)
+                                            </td>
+                                            <td class="mono">@(string.IsNullOrEmpty(item.Unidade) ? "-" : item.Unidade)</td>
+                                            <td class="text-right mono">@item.Quantidade</td>
+                                            <td class="text-right mono">@item.ValorUnitario.ToString("C2", Br)</td>
+                                            <td class="text-right mono">@item.Bruto.ToString("C2", Br)</td>
+                                            <td class="text-right mono"
+                                                style="@(descontoExcede ? "color:#b45309;font-weight:700" : "")"
+                                                title="@(descontoExcede ? "Desconto maior ou igual ao valor do item" : "")">
+                                                @item.DescontoValor.ToString("C2", Br)
+                                            </td>
+                                            <td class="text-right mono">@item.ValorTotal.ToString("C2", Br)</td>
+                                            <td class="text-right mono"
+                                                style="cursor:help"
+                                                title="@($"Frete: {item.RateioFrete.ToString("C2", Br)} · Seguro: {item.RateioSeguro.ToString("C2", Br)} · Outras: {item.RateioOutras.ToString("C2", Br)}")">
+                                                @item.RateioTotal.ToString("C2", Br)
+                                            </td>
+                                            <td class="text-right mono">
+                                                <strong>@item.CustoFinal.ToString("C2", Br)</strong>
+                                            </td>
+                                            <td class="text-right">
+                                                <button type="button"
+                                                        class="btn-secondary"
+                                                        disabled="@Cancelando"
+                                                        @onclick="() => RemoverItem(item)">
+                                                    Remover
+                                                </button>
+                                            </td>
+                                        </tr>
+                                    }
+                                </tbody>
+                                <tfoot>
+                                    <tr>
+                                        <td colspan="6" class="text-right"><strong>Valor total dos produtos</strong></td>
+                                        <td class="text-right mono"><strong>@form.Itens.Sum(i => i.ValorTotal).ToString("C2", Br)</strong></td>
+                                        <td colspan="3"></td>
+                                    </tr>
+                                </tfoot>
+                            </table>
+                        </div>
+
+                        @* ===== Frete / Situação / Transportadora ===== *@
+                        <div class="form-grid" style="--cols: 160px 180px minmax(260px, 1fr) 160px; margin-top:12px">
+                            <div class="field">
+                                <label>Tipo frete</label>
+                                <InputSelect class="form-input" @bind-Value="form.TipoFrete" disabled="@TravaSecundarios">
+                                    @foreach (var tipo in TiposFrete)
+                                    {
+                                        <option value="@tipo.Valor">@tipo.Rotulo</option>
+                                    }
+                                </InputSelect>
+                            </div>
+
+                            <div class="field">
+                                <label>Situação</label>
+                                <InputSelect class="form-input" @bind-Value="form.Situacao" disabled="@TravaSecundarios">
+                                    @foreach (var situacao in Situacoes)
+                                    {
+                                        <option value="@situacao.Valor">@situacao.Rotulo</option>
+                                    }
+                                </InputSelect>
+                            </div>
+
+                            <div class="field">
+                                <label>Transportador</label>
+                                <TransportadorField Value="@form.IdTransportador"
+                                                    Placeholder="Selecione um transportador..."
+                                                    Disabled="@TravaSecundarios"
+                                                    OnSearch="AbrirConsultaTransportadores" />
+                            </div>
+
+                            <div class="field">
+                                <label>Placa veículo</label>
+                                <InputUpper class="form-input"
+                                           @bind-Value="form.PlacaVeiculo"
+                                           disabled="@TravaSecundarios" />
+                            </div>
+                        </div>
+
+                        <div class="form-grid" style="--cols: 1fr">
+                            <div class="field">
+                                <label>Observações</label>
+                                <InputUpper class="form-input"
+                                               @bind-Value="form.Observacoes"
+                                               rows="2"
+                                               maxlength="500"
+                                               disabled="@TravaSecundarios" />
+                                <ValidationMessage For="@(() => form.Observacoes)" />
+                            </div>
+                        </div>
+
+                        @* ===== Totais ===== *@
+                        <div class="form-grid" style="--cols: repeat(6, minmax(130px, 1fr))">
+                            <div class="field">
+                                <label>Valor produtos</label>
+                                <input class="form-input text-right"
+                                       value="@form.ValorProdutos.ToString("C2", Br)"
+                                       readonly />
+                            </div>
+
+                            <div class="field">
+                                <label>Valor frete</label>
+                                <InputNumero class="form-input text-right"
+                                             @bind-Value="form.ValorFrete"
+                                             @bind-Value:after="Recalcular"
+                                             disabled="@TravaSecundarios" />
+                                <ValidationMessage For="@(() => form.ValorFrete)" />
+                            </div>
+
+                            <div class="field">
+                                <label>Valor seguro</label>
+                                <InputNumero class="form-input text-right"
+                                             @bind-Value="form.ValorSeguro"
+                                             @bind-Value:after="Recalcular"
+                                             disabled="@TravaSecundarios" />
+                                <ValidationMessage For="@(() => form.ValorSeguro)" />
+                            </div>
+
+                            <div class="field">
+                                <label>Outras despesas</label>
+                                <InputNumero class="form-input text-right"
+                                             @bind-Value="form.OutrasDespesas"
+                                             @bind-Value:after="Recalcular"
+                                             disabled="@TravaSecundarios" />
+                                <ValidationMessage For="@(() => form.OutrasDespesas)" />
+                            </div>
+
+                            <div class="field">
+                                <label>Total descontos (itens)</label>
+                                <input class="form-input text-right"
+                                       value="@form.ValorDesconto.ToString("C2", Br)"
+                                       readonly />
+                            </div>
+
+                            <div class="field">
+                                <label>Valor total da nota</label>
+                                <input class="form-input text-right"
+                                       style="font-weight:700"
+                                       value="@form.ValorTotal.ToString("C2", Br)"
+                                       readonly />
+                            </div>
+                        </div>
+
+                        @* ===== Parcelas (pré-visualização) ===== *@
+                        <div style="margin-top:16px;border-top:1px solid #e2e6ed;padding-top:12px">
+                            <div class="form-grid" style="--cols: minmax(280px, 420px) max-content; align-items:end">
+                                <div class="field">
+                                    <label>Condição de pagamento</label>
+                                    <fieldset class="fs-plain" disabled="@(Cancelando || !ChaveInformada || form.Itens.Count == 0)">
+                                        <CondicaoPagamentoField Value="form.IdCondicaoPagamento"
+                                                                OnSearch="AbrirConsultaCondicoes" />
+                                    </fieldset>
+                                </div>
+
+                                <div class="field">
+                                    <label>&nbsp;</label>
+                                    <button type="button"
+                                            class="btn-primary"
+                                            @onclick="GerarParcelasAsync"
+                                            disabled="@(Cancelando || !ChaveInformada || form.Itens.Count == 0 || form.IdCondicaoPagamento <= 0)">
+                                        Gerar parcelas
+                                    </button>
+                                </div>
+                            </div>
+
+                            <div class="table-scroll" style="margin-top:8px">
+                                <table class="data-table">
+                                    <thead>
+                                        <tr>
+                                            <th>Parcela</th>
+                                            <th>Vencimento</th>
+                                            <th class="text-right">Percentual</th>
+                                            <th class="text-right">Valor</th>
+                                            <th>Forma de pagamento</th>
+                                        </tr>
+                                    </thead>
+                                    <tbody>
+                                        @if (form.Parcelas.Count == 0)
+                                        {
+                                            <tr>
+                                                <td colspan="5" class="text-center">
+                                                    Selecione uma condição de pagamento e clique em "Gerar parcelas".
+                                                </td>
+                                            </tr>
+                                        }
+
+                                        @foreach (var parcela in form.Parcelas)
+                                        {
+                                            <tr @key="parcela.Numero">
+                                                <td class="mono">@parcela.Numero</td>
+                                                <td>
+                                                    <fieldset class="fs-plain" disabled="@Cancelando">
+                                                        <DatePicker Value="@((DateTime?)parcela.Vencimento)"
+                                                                    ValueChanged="data => AoMudarVencimento(parcela, data)"
+                                                                    CssClass="form-input" />
+                                                    </fieldset>
+                                                </td>
+                                                <td class="text-right mono">@PercentualParcela(parcela).ToString("N2", Br)%</td>
+                                                <td class="text-right">
+                                                    <InputNumero class="form-input text-right"
+                                                                 @bind-Value="parcela.Valor"
+                                                                 disabled="@Cancelando" />
+                                                </td>
+                                                <td>@parcela.Forma</td>
+                                            </tr>
+                                        }
+                                    </tbody>
+                                </table>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </ChildContent>
+
+            <FooterContent>
+                <button type="button"
+                        class="btn-secondary"
+                        @onclick="TentarFechar"
+                        disabled="@salvando">
+                    @(Cancelando ? "Voltar" : "Cancelar")
+                </button>
+
+                <button type="button"
+                        class="btn-primary"
+                        style="@(Cancelando ? "background:#dc2626" : "")"
+                        @onclick="ConfirmarAcaoAsync"
+                        disabled="@salvando">
+                    @if (salvando)
+                    {
+                        @("Salvando...")
+                    }
+                    else if (Cancelando)
+                    {
+                        @("Cancelar nota")
+                    }
+                    else
+                    {
+                        @(form.Novo ? "Cadastrar" : "Salvar alterações")
+                    }
+                </button>
+            </FooterContent>
+        </ModalShell>
+    </EditForm>
+}
+
+@if (consultaFornecedoresAberta)
+{
+    <FornecedorLookup OnSelect="SelecionarFornecedor"
+                      OnClose="FecharConsultaFornecedores" />
+}
+
+@if (consultaCondicoesAberta)
+{
+    <CondicaoPagamentoLookup OnSelect="SelecionarCondicao"
+                             OnClose="FecharConsultaCondicoes"
+                             OnClear="LimparCondicao" />
+}
+
+@if (consultaProdutosAberta)
+{
+    <ProdutoLookup OnSelect="SelecionarProduto"
+                   OnClose="FecharConsultaProdutos" />
+}
+
+@if (consultaTransportadoresAberta)
+{
+    <TransportadorLookup OnSelect="SelecionarTransportador"
+                         OnClose="FecharConsultaTransportadores"
+                         OnClear="LimparTransportador" />
+}
+
+@if (consultaPedidosAberta)
+{
+    <CompraLookup IdFornecedor="@form.IdFornecedor"
+                  OnSelect="SelecionarPedidoAsync"
+                  OnClose="FecharConsultaPedidos" />
+}
+
+<ConfirmarDescarte Visivel="ConfirmandoDescarte" Mensagem="Tem certeza que quer fechar? Tudo será apagado." OnContinuar="ContinuarEditando" OnDescartar="DescartarAlteracoes" />
+
+<ToastMessage Message="@MensagemToast"
+              IsError="@(!ToastSucesso)"
+              OnClose="FecharToast" />
+
+@code {
+    // Cancelada só é atingida pelo fluxo "Cancelar"; por isso não aparece na lista.
+    private static readonly (string Valor, string Rotulo)[] Situacoes =
+    [
+        ("PENDENTE", "Pendente"),
+        ("CONFERIDA", "Conferida")
+    ];
+
+    private static readonly (string Valor, string Rotulo)[] TiposFrete =
+    [
+        ("CIF", "CIF"),
+        ("FOB", "FOB"),
+        ("OUT", "Outros")
+    ];
+
+    private List<NotasEntradas>? todos;
+
+    private FormNota form = new();
+    private ItemDraft draft = new();
+    private EditForm? editForm;
+
+    private string filtro = "";
+    private string motivoCancelamento = "";
+    private string erroDataEmissao = "";
+    private string erroDataChegada = "";
+
+    private bool carregando = true;
+    private bool mostrandoForm;
+    private bool cancelando;
+    private bool consultaFornecedoresAberta;
+    private bool consultaCondicoesAberta;
+    private bool consultaProdutosAberta;
+    private bool consultaTransportadoresAberta;
+    private bool consultaPedidosAberta;
+    private bool salvando;
+
+    // ===================== Regras de estado do formulário =====================
+
+    private bool Cancelando => cancelando;
+
+    private bool ChaveInformada =>
+        !string.IsNullOrWhiteSpace(form.Modelo) &&
+        !string.IsNullOrWhiteSpace(form.Serie) &&
+        !string.IsNullOrWhiteSpace(form.Numero) &&
+        form.IdFornecedor > 0;
+
+    // A chave não pode mudar depois que há itens (e nunca na edição de uma nota existente).
+    private bool ChaveBloqueada => form.Itens.Count > 0 || !form.Novo;
+
+    // Depois de gerar as parcelas o restante da nota fica travado.
+    private bool ParcelasBloqueadas => form.Parcelas.Count > 0;
+
+    private bool TravaCampos => Cancelando || ParcelasBloqueadas;
+
+    private bool TravaSecundarios => TravaCampos || !ChaveInformada;
+
+    private string TituloModal =>
+        Cancelando ? "Cancelar Nota de Entrada"
+        : form.Novo ? "Nova Nota de Entrada"
+        : "Editar Nota de Entrada";
+
+    private List<NotasEntradas> Filtrados
+    {
+        get
+        {
+            if (todos is null) return [];
+
+            var pesquisa = (filtro ?? "").Trim();
+
+            if (pesquisa.Length == 0) return todos;
+
+            return todos.Where(n =>
+            {
+                var texto = $"{n.Numero} {n.Serie} {n.Modelo} {NomeFornecedor(n)} " +
+                            $"{SituacaoNota.Rotulo(n.Situacao)} {n.DataEmissao.ToString("dd/MM/yyyy", Br)}";
+
+                return texto.Contains(pesquisa, StringComparison.OrdinalIgnoreCase);
+            }).ToList();
+        }
+    }
+
+    private static string NomeFornecedor(NotasEntradas n) =>
+        n.Fornecedor?.Fornecedor is { Length: > 0 } nome ? nome : $"#{n.IdFornecedor}";
+
+    private static bool EhPendente(NotasEntradas n) =>
+        string.Equals(n.Situacao, "PENDENTE", StringComparison.OrdinalIgnoreCase);
+
+    private static bool EhCancelada(NotasEntradas n) =>
+        string.Equals(n.Situacao, "CANCELADA", StringComparison.OrdinalIgnoreCase);
+
+    private static decimal R2(decimal valor) =>
+        Math.Round(valor, 2, MidpointRounding.AwayFromZero);
+
+    // ===================== Adaptadores (ajuste aos nomes reais do seu projeto) =====================
+
+    // ADAPTAR: repositório/propriedades das parcelas da condição de pagamento.
+    private async Task<List<ParcelaCondicao>> CarregarParcelasCondicaoAsync(int idCondicao)
+    {
+        var condicao = await CondicaoRepo.ObterAsync(idCondicao);
+
+        return (condicao?.Parcelas ?? [])
+            .Select(p => new ParcelaCondicao(
+                p.NumeroParcela,
+                p.Dias,
+                p.Percentual,
+                p.FormaPagamento?.FormaPagamento ?? $"#{p.IdFormaPagamento}"))
+            .OrderBy(p => p.Numero)
+            .ToList();
+    }
+
+    // ===================== Carga / abertura =====================
+
+    protected override async Task OnInitializedAsync() => await CarregarAsync();
+
+    private async Task CarregarAsync()
+    {
+        carregando = true;
+
+        try
+        {
+            todos = (await NotasRepo.ListarAsync())?.ToList() ?? [];
+        }
+        catch (Exception ex)
+        {
+            Logger.LogError(ex, "Falha ao listar notas de entrada");
+            todos ??= [];
+            MostrarToast("Não foi possível carregar as notas de entrada.", false);
+        }
+        finally
+        {
+            carregando = false;
+        }
+    }
+
+    private void Novo()
+    {
+        if (SemPermissao(ModulosSistema.NotasEntrada, Acao.Incluir)) return;
+        form = new FormNota();
+        draft = new ItemDraft();
+        cancelando = false;
+        motivoCancelamento = "";
+        erroDataEmissao = "";
+        erroDataChegada = "";
+
+        MarcarComoOriginal(ChaveForm());
+        mostrandoForm = true;
+    }
+
+    private async Task EditarAsync(NotasEntradas resumo)
+    {
+        if (SemPermissao(ModulosSistema.NotasEntrada, Acao.Editar)) return;
+        await AbrirNotaAsync(resumo, modoCancelamento: false);
+    }
+
+    private async Task AbrirCancelamentoAsync(NotasEntradas resumo)
+    {
+        if (SemPermissao(ModulosSistema.NotasEntrada, Acao.Cancelar)) return;
+        await AbrirNotaAsync(resumo, modoCancelamento: true);
+    }
+
+    private async Task AbrirNotaAsync(NotasEntradas resumo, bool modoCancelamento)
+    {
+        try
+        {
+            var nota = await NotasRepo.ObterAsync(
+                resumo.Numero, resumo.Modelo, resumo.Serie, resumo.IdFornecedor);
+
+            if (nota is null)
+            {
+                MostrarToast("Nota de entrada não encontrada.", false);
+                await CarregarAsync();
+                return;
+            }
+
+            if (!modoCancelamento && !EhPendente(nota))
+            {
+                MostrarToast($"A nota está com situação {nota.Situacao} e não pode mais ser editada.", false);
+                await CarregarAsync();
+                return;
+            }
+
+            if (modoCancelamento && EhCancelada(nota))
+            {
+                MostrarToast("A nota de entrada já está cancelada.", false);
+                await CarregarAsync();
+                return;
+            }
+
+            form = await MontarFormAsync(nota);
+            draft = new ItemDraft();
+            cancelando = modoCancelamento;
+            motivoCancelamento = "";
+            erroDataEmissao = "";
+            erroDataChegada = "";
+
+            MarcarComoOriginal(ChaveForm());
+            mostrandoForm = true;
+        }
+        catch (Exception ex)
+        {
+            Logger.LogError(ex, "Falha ao carregar nota de entrada");
+            MostrarToast("Erro ao carregar a nota.", false);
+        }
+    }
+
+    private async Task<FormNota> MontarFormAsync(NotasEntradas nota)
+    {
+        var itens = (nota.Produtos ?? []).Select(p => new FormItem
+        {
+            IdProduto = p.IdProduto,
+            Nome = p.Produto?.Produto ?? "",
+            Unidade = p.Produto?.Unidade ?? "",
+            Quantidade = p.Quantidade,
+            ValorUnitario = p.ValorUnitario,
+            DescontoPercentual = p.DescontoPercentual,
+            DescontoValor = p.DescontoValor
+        }).ToList();
+
+        var novoForm = new FormNota
+        {
+            Novo = false,
+            Numero = nota.Numero,
+            Modelo = nota.Modelo,
+            Serie = nota.Serie,
+            IdFornecedor = nota.IdFornecedor,
+            DataEmissao = nota.DataEmissao.Date,
+            DataChegada = nota.DataChegada?.Date,
+            TipoFrete = string.IsNullOrWhiteSpace(nota.TipoFrete) ? "CIF" : nota.TipoFrete.Trim(),
+            ValorFrete = nota.ValorFrete,
+            ValorSeguro = nota.ValorSeguro,
+            OutrasDespesas = nota.OutrasDespesas,
+            IdCondicaoPagamento = nota.IdCondicaoPagamento ?? 0,
+            IdTransportador = nota.IdTransportador ?? 0,
+            PlacaVeiculo = nota.PlacaVeiculo,
+            Observacoes = nota.Observacoes,
+            Situacao = nota.Situacao,
+            NumeroCompra = nota.NumeroCompra,
+            Itens = itens
+        };
+
+        var anteriorForm = form;
+        form = novoForm;
+        Recalcular();
+        var pronto = form;
+        form = anteriorForm;
+
+        return pronto;
+    }
+
+    // ===================== Fechamento =====================
+
+    private string ChaveForm() =>
+        string.Join("|",
+            form.Novo,
+            form.Numero,
+            form.Modelo,
+            form.Serie,
+            form.IdFornecedor,
+            form.DataEmissao,
+            form.DataChegada,
+            form.TipoFrete,
+            form.ValorFrete,
+            form.ValorSeguro,
+            form.OutrasDespesas,
+            form.IdCondicaoPagamento,
+            form.IdTransportador,
+            form.PlacaVeiculo,
+            form.Observacoes,
+            form.Situacao,
+            form.NumeroCompra,
+            motivoCancelamento,
+            string.Join(";", form.Itens.Select(i =>
+                $"{i.IdProduto},{i.Quantidade},{i.ValorUnitario},{i.DescontoPercentual},{i.DescontoValor}")),
+            string.Join(";", form.Parcelas.Select(p => $"{p.Numero},{p.Vencimento:yyyyMMdd},{p.Valor}")));
+
+    private void TentarFechar()
+    {
+        if (salvando) return;
+        FecharComConfirmacao(ChaveForm(), FecharModal);
+    }
+
+    private void FecharModal()
+    {
+        mostrandoForm = false;
+        cancelando = false;
+        motivoCancelamento = "";
+        consultaFornecedoresAberta = false;
+        consultaCondicoesAberta = false;
+        consultaProdutosAberta = false;
+        consultaTransportadoresAberta = false;
+        consultaPedidosAberta = false;
+    }
+
+    // ===================== Datas =====================
+
+    private bool ValidarDatas()
+    {
+        var hoje = DateTime.Today;
+
+        erroDataEmissao = form.DataEmissao.Date > hoje
+            ? "A data de emissão não pode ser futura."
+            : "";
+
+        erroDataChegada = form.DataChegada is { } chegada &&
+                          (chegada.Date < form.DataEmissao.Date || chegada.Date > hoje)
+            ? "A data de chegada deve estar entre a emissão e a data atual."
+            : "";
+
+        return erroDataEmissao.Length == 0 && erroDataChegada.Length == 0;
+    }
+
+    private void AoMudarDataEmissao(DateTime? data)
+    {
+        if (data is null)
+        {
+            erroDataEmissao = "Informe a data de emissão.";
+            return;
+        }
+
+        form.DataEmissao = data.Value.Date;
+        ValidarDatas();
+    }
+
+    private void AoMudarDataChegada(DateTime? data)
+    {
+        form.DataChegada = data?.Date;
+        ValidarDatas();
+    }
+
+    // ===================== Item (rascunho) =====================
+
+    // No rascunho, o desconto em reais é UNITÁRIO. O item salvo mantém o desconto total.
+    private void AoMudarQuantidadeOuValor() =>
+        draft.DescontoValor = R2((draft.ValorUnitario ?? 0) * draft.DescontoPercentual / 100m);
+
+    private void AoMudarDescontoPercentual() =>
+        draft.DescontoValor = R2((draft.ValorUnitario ?? 0) * draft.DescontoPercentual / 100m);
+
+    private void AoMudarDescontoValor() =>
+        draft.DescontoPercentual = (draft.ValorUnitario ?? 0) > 0
+            ? R2(draft.DescontoValor / (draft.ValorUnitario ?? 1) * 100m)
+            : 0;
+
+    private void AdicionarItem()
+    {
+        if (!ChaveInformada)
+        {
+            MostrarToast("Informe Modelo, Série, Número e Fornecedor antes de adicionar itens.", false);
+            return;
+        }
+
+        if (draft.IdProduto == 0)
+        {
+            MostrarToast("Selecione um produto.", false);
+            return;
+        }
+
+        if (draft.Quantidade is null or <= 0)
+        {
+            MostrarToast("Informe a quantidade.", false);
+            return;
+        }
+
+        if (draft.ValorUnitario is null or < 0)
+        {
+            MostrarToast("Informe o valor unitário.", false);
+            return;
+        }
+
+        if (draft.DescontoPercentual < 0 || draft.DescontoValor < 0)
+        {
+            MostrarToast("Desconto não pode ser negativo.", false);
+            return;
+        }
+
+        if (draft.DescontoPercentual > 100 || draft.DescontoValor > (draft.ValorUnitario ?? 0))
+        {
+            MostrarToast("O desconto unitário não pode ser maior que o valor unitário do produto.", false);
+            return;
+        }
+
+        if (form.Itens.Any(i => i.IdProduto == draft.IdProduto))
+        {
+            MostrarToast("Este produto já foi adicionado à nota.", false);
+            return;
+        }
+
+        form.Itens.Add(new FormItem
+        {
+            IdProduto = draft.IdProduto,
+            Nome = draft.Nome,
+            Unidade = draft.Unidade,
+            Quantidade = draft.Quantidade.Value,
+            ValorUnitario = draft.ValorUnitario.Value,
+            DescontoPercentual = draft.DescontoPercentual,
+            DescontoValor = R2(draft.DescontoValor * draft.Quantidade.Value)
+        });
+
+        draft = new ItemDraft();
+        Recalcular();
+    }
+
+    private void RemoverItem(FormItem item)
+    {
+        form.Itens.Remove(item);
+        form.Parcelas.Clear();
+        Recalcular();
+    }
+
+    // ===================== Cálculos =====================
+
+    private void Recalcular()
+    {
+        foreach (var item in form.Itens)
+            item.ValorTotal = R2(Math.Max(0, item.Bruto - item.DescontoValor));
+
+        form.ValorProdutos = R2(form.Itens.Sum(i => i.Bruto));
+        form.ValorDesconto = R2(form.Itens.Sum(i => i.DescontoValor));
+
+        Ratear(form.ValorFrete, (item, valor) => item.RateioFrete = valor);
+        Ratear(form.ValorSeguro, (item, valor) => item.RateioSeguro = valor);
+        Ratear(form.OutrasDespesas, (item, valor) => item.RateioOutras = valor);
+
+        foreach (var item in form.Itens)
+            item.CustoFinal = item.Quantidade > 0
+                ? R2((item.ValorTotal + item.RateioTotal) / item.Quantidade)
+                : item.ValorUnitario;
+
+        form.ValorTotal = R2(
+            form.ValorProdutos - form.ValorDesconto +
+            form.ValorFrete + form.ValorSeguro + form.OutrasDespesas);
+    }
+
+    private void Ratear(decimal total, Action<FormItem, decimal> atribuir)
+    {
+        var liquido = form.Itens.Sum(i => i.ValorTotal);
+
+        if (liquido <= 0)
+        {
+            foreach (var item in form.Itens)
+                atribuir(item, 0);
+
+            return;
+        }
+
+        var restante = total;
+
+        for (var indice = 0; indice < form.Itens.Count; indice++)
+        {
+            var item = form.Itens[indice];
+            var valor = indice == form.Itens.Count - 1
+                ? restante
+                : R2(total * item.ValorTotal / liquido);
+
+            restante -= valor;
+            atribuir(item, valor);
+        }
+    }
+
+    // ===================== Parcelas (pré-visualização, não são gravadas) =====================
+
+    private async Task GerarParcelasAsync()
+    {
+        if (!ChaveInformada)
+        {
+            MostrarToast("Informe Modelo, Série, Número e Fornecedor antes de gerar parcelas.", false);
+            return;
+        }
+
+        if (form.Itens.Count == 0)
+        {
+            MostrarToast("Adicione ao menos um produto antes de gerar parcelas.", false);
+            return;
+        }
+
+        if (form.IdCondicaoPagamento <= 0)
+        {
+            MostrarToast("Selecione uma condição de pagamento antes.", false);
+            return;
+        }
+
+        List<ParcelaCondicao> configuradas;
+
+        try
+        {
+            configuradas = await CarregarParcelasCondicaoAsync(form.IdCondicaoPagamento);
+        }
+        catch (Exception ex)
+        {
+            Logger.LogError(ex, "Falha ao carregar parcelas da condição {Id}", form.IdCondicaoPagamento);
+            MostrarToast("Não foi possível carregar as parcelas da condição de pagamento.", false);
+            return;
+        }
+
+        if (configuradas.Count == 0)
+        {
+            MostrarToast("A condição de pagamento não possui parcelas cadastradas.", false);
+            return;
+        }
+
+        Recalcular();
+
+        // Mesma regra da gravação (Utils/Parcelamento): arredonda para baixo e a última parcela fecha o total.
+        var valores = Parcelamento.Dividir(form.ValorTotal, configuradas.Select(p => p.Percentual).ToList());
+
+        var geradas = configuradas.Select((p, i) => new ParcelaPreview
+        {
+            Numero = p.Numero,
+            Vencimento = form.DataEmissao.Date.AddDays(p.Dias),
+            Valor = valores[i],
+            Forma = p.Forma
+        }).ToList();
+
+        form.Parcelas = geradas;
+    }
+
+    private decimal PercentualParcela(ParcelaPreview parcela) =>
+        form.ValorTotal > 0 ? R2(parcela.Valor / form.ValorTotal * 100m) : 0;
+
+    private void AoMudarVencimento(ParcelaPreview parcela, DateTime? data)
+    {
+        if (data.HasValue)
+            parcela.Vencimento = data.Value.Date;
+    }
+
+    // ===================== Salvar / Cancelar =====================
+
+    private async Task ConfirmarAcaoAsync()
+    {
+        if (Cancelando)
+            await CancelarNotaAsync();
+        else
+            await SalvarAsync();
+    }
+
+    private async Task SalvarAsync()
+    {
+        if (SemPermissao(ModulosSistema.NotasEntrada, form.Novo ? Acao.Incluir : Acao.Editar)) return;
+        if (salvando) return;
+
+        if (!ValidarDatas())
+        {
+            MostrarToast(erroDataEmissao.Length > 0 ? erroDataEmissao : erroDataChegada, false);
+            return;
+        }
+
+        if (editForm?.EditContext is { } contexto && !contexto.Validate())
+            return;
+
+        if (!ChaveInformada)
+        {
+            MostrarToast("Informe Modelo, Série, Número e Fornecedor antes de continuar.", false);
+            return;
+        }
+
+        if (form.Itens.Count == 0)
+        {
+            MostrarToast("Adicione ao menos um item.", false);
+            return;
+        }
+
+        if (form.Itens.Any(i => i.Quantidade <= 0))
+        {
+            MostrarToast("Informe uma quantidade maior que zero em todos os itens.", false);
+            return;
+        }
+
+        Recalcular();
+        salvando = true;
+
+        var cadastro = form.Novo;
+        var conferir = string.Equals(form.Situacao, "CONFERIDA", StringComparison.OrdinalIgnoreCase);
+
+        try
+        {
+            var numero = form.Numero.Trim();
+            var modelo = form.Modelo.Trim();
+            var serie = form.Serie.Trim();
+
+            var nota = new NotasEntradas
+            {
+                Numero = numero,
+                Modelo = modelo,
+                Serie = serie,
+                IdFornecedor = form.IdFornecedor,
+                DataEmissao = form.DataEmissao.Date,
+                DataChegada = form.DataChegada?.Date,
+                TipoFrete = form.TipoFrete,
+                ValorProdutos = form.ValorProdutos,
+                ValorDesconto = form.ValorDesconto,
+                ValorFrete = form.ValorFrete,
+                ValorSeguro = form.ValorSeguro,
+                OutrasDespesas = form.OutrasDespesas,
+                ValorTotal = form.ValorTotal,
+                IdCondicaoPagamento = form.IdCondicaoPagamento > 0 ? form.IdCondicaoPagamento : null,
+                IdTransportador = form.IdTransportador > 0 ? form.IdTransportador : null,
+                PlacaVeiculo = string.IsNullOrWhiteSpace(form.PlacaVeiculo) ? null : form.PlacaVeiculo.Trim(),
+                Observacoes = string.IsNullOrWhiteSpace(form.Observacoes) ? null : form.Observacoes.Trim(),
+                NumeroCompra = form.NumeroCompra,
+                Situacao = "CONFERIDA",
+                Produtos = form.Itens.Select(i => new ProdutosNotaEntrada
+                {
+                    Numero = numero,
+                    Modelo = modelo,
+                    Serie = serie,
+                    IdFornecedor = form.IdFornecedor,
+                    IdProduto = i.IdProduto,
+                    Quantidade = i.Quantidade,
+                    ValorUnitario = i.ValorUnitario,
+                    ValorTotal = i.ValorTotal,
+                    DescontoPercentual = i.DescontoPercentual,
+                    DescontoValor = i.DescontoValor,
+                    RateioFrete = i.RateioFrete,
+                    RateioSeguro = i.RateioSeguro,
+                    RateioOutras = i.RateioOutras,
+                    CustoFinal = i.CustoFinal
+                }).ToList()
+            };
+
+            // 1) Grava sempre como PENDENTE (o repositório força isso).
+            if (cadastro)
+                await NotasRepo.InserirAsync(nota);
+            else
+                await NotasRepo.AtualizarAsync(nota);
+
+            // 2) Se o usuário escolheu CONFERIDA, confirma (gera estoque e contas a pagar).
+            if (conferir)
+            {
+                try
+                {
+                    await NotasRepo.ConfirmarAsync(numero, modelo, serie, form.IdFornecedor);
+                }
+                catch (Exception ex)
+                {
+                    Logger.LogError(ex, "Falha ao confirmar a nota {Numero}/{Serie}", numero, serie);
+
+                    FecharModal();
+                    await CarregarAsync();
+                    MostrarToast(
+                        $"Nota salva como PENDENTE, mas não foi possível confirmá-la: {MensagemErro(ex)}",
+                        false);
+                    return;
+                }
+            }
+
+            FecharModal();
+
+            MostrarToast(
+                conferir
+                    ? $"Nota {numero}/{serie} salva e conferida com sucesso!"
+                    : $"Nota {numero}/{serie} salva como pendente.",
+                true);
+
+            await CarregarAsync();
+        }
+        catch (InvalidOperationException ex)
+        {
+            MostrarToast(ex.Message, false);
+        }
+        catch (PostgresException ex) when (ex.SqlState == "23505")
+        {
+            MostrarToast("Já existe uma nota com esse número, modelo, série e fornecedor, ou há produto repetido.", false);
+        }
+        catch (PostgresException ex) when (ex.SqlState == "22001")
+        {
+            MostrarToast("Um dos campos informados excede o limite de caracteres permitido.", false);
+        }
+        catch (PostgresException ex) when (ex.SqlState == "23503")
+        {
+            MostrarToast("O fornecedor, a condição de pagamento, a transportadora, o pedido ou um dos produtos não existe mais no cadastro.", false);
+        }
+        catch (Exception ex)
+        {
+            Logger.LogError(ex, "Falha ao salvar nota de entrada");
+            MostrarToast("Erro ao salvar a nota de entrada.", false);
+        }
+        finally
+        {
+            salvando = false;
+        }
+    }
+
+    private async Task CancelarNotaAsync()
+    {
+        if (SemPermissao(ModulosSistema.NotasEntrada, Acao.Cancelar)) return;
+        if (salvando) return;
+
+        var motivo = (motivoCancelamento ?? "").Trim();
+
+        if (motivo.Length == 0)
+        {
+            MostrarToast("Informe o motivo do cancelamento.", false);
+            return;
+        }
+
+        if (motivo.Length > 150)
+        {
+            MostrarToast("O motivo do cancelamento deve ter no máximo 150 caracteres.", false);
+            return;
+        }
+
+        salvando = true;
+
+        try
+        {
+            await NotasRepo.CancelarAsync(form.Numero, form.Modelo, form.Serie, form.IdFornecedor, motivo);
+
+            FecharModal();
+            MostrarToast("Nota cancelada.", true);
+            await CarregarAsync();
+        }
+        catch (InvalidOperationException ex)
+        {
+            MostrarToast(ex.Message, false);
+        }
+        catch (Exception ex)
+        {
+            Logger.LogError(ex, "Falha ao cancelar nota de entrada");
+            MostrarToast("Erro ao cancelar a nota.", false);
+        }
+        finally
+        {
+            salvando = false;
+        }
+    }
+
+    private static string MensagemErro(Exception ex) =>
+        ex is InvalidOperationException ? ex.Message : "erro inesperado, veja o log.";
+
+    // ===================== Lookups =====================
+
+    private void AbrirConsultaFornecedores()
+    {
+        if (Cancelando || ChaveBloqueada || ParcelasBloqueadas) return;
+
+        consultaFornecedoresAberta = true;
+    }
+
+    private void FecharConsultaFornecedores() => consultaFornecedoresAberta = false;
+
+    private void SelecionarFornecedor(Fornecedores fornecedor)
+    {
+        if (fornecedor is null) return;
+
+        var mudou = form.IdFornecedor > 0 && form.IdFornecedor != fornecedor.IdFornecedor;
+
+        form.IdFornecedor = fornecedor.IdFornecedor;
+
+        if (mudou)
+        {
+            form.NumeroCompra = 0;
+            form.Itens.Clear();
+            Recalcular();
+        }
+
+        form.IdCondicaoPagamento = fornecedor.IdCondicaoPagamento is > 0
+            ? fornecedor.IdCondicaoPagamento.Value
+            : 0;
+
+        draft = new ItemDraft();
+
+        editForm?.EditContext?.NotifyFieldChanged(
+            new FieldIdentifier(form, nameof(FormNota.IdFornecedor)));
+
+        consultaFornecedoresAberta = false;
+    }
+
+    private void AbrirConsultaCondicoes() => consultaCondicoesAberta = true;
+
+    private void FecharConsultaCondicoes() => consultaCondicoesAberta = false;
+
+    private void SelecionarCondicao(CondicaoPagamentos condicao)
+    {
+        if (condicao is null) return;
+
+        form.IdCondicaoPagamento = condicao.IdCondicaoPagamento;
+        form.Parcelas.Clear();
+        consultaCondicoesAberta = false;
+    }
+
+    private void LimparCondicao()
+    {
+        form.IdCondicaoPagamento = 0;
+        form.Parcelas.Clear();
+        consultaCondicoesAberta = false;
+    }
+
+    private void AbrirConsultaProdutos() => consultaProdutosAberta = true;
+
+    private void FecharConsultaProdutos() => consultaProdutosAberta = false;
+
+    private void SelecionarProduto(ProdutoModel produto)
+    {
+        if (produto is null) return;
+
+        draft.IdProduto = produto.IdProduto;
+        draft.Nome = produto.Produto ?? "";
+        draft.Unidade = produto.Unidade ?? "";
+
+        consultaProdutosAberta = false;
+    }
+
+    private void AbrirConsultaTransportadores() => consultaTransportadoresAberta = true;
+
+    private void FecharConsultaTransportadores() => consultaTransportadoresAberta = false;
+
+    private void SelecionarTransportador(Transportadores transportador)
+    {
+        if (transportador is null) return;
+
+        form.IdTransportador = transportador.IdTransportador;
+        consultaTransportadoresAberta = false;
+    }
+
+    private void LimparTransportador()
+    {
+        form.IdTransportador = 0;
+        consultaTransportadoresAberta = false;
+    }
+
+    // ===================== Pedido de compra =====================
+
+    private void AbrirConsultaPedidos()
+    {
+        if (form.IdFornecedor <= 0)
+        {
+            MostrarToast("Selecione o fornecedor antes de buscar um pedido de compra.", false);
+            return;
+        }
+
+        consultaPedidosAberta = true;
+    }
+
+    private void FecharConsultaPedidos() => consultaPedidosAberta = false;
+
+    // Importa os itens do pedido com as quantidades e descontos do pedido.
+    private async Task SelecionarPedidoAsync(Compras resumo)
+    {
+        try
+        {
+            var pedido = await ComprasRepo.ObterAsync(resumo.NumeroCompra);
+
+            if (pedido is null)
+            {
+                MostrarToast("Pedido de compra não encontrado.", false);
+                return;
+            }
+
+            if (pedido.IdFornecedor != form.IdFornecedor)
+            {
+                MostrarToast("O pedido selecionado pertence a outro fornecedor. Selecione um pedido do fornecedor atual.", false);
+                return;
+            }
+
+            var itens = (pedido.Produtos ?? []).Select(p =>
+            {
+                var quantidade = (int)Math.Round(p.Quantidade, MidpointRounding.AwayFromZero);
+                var bruto = quantidade * p.ValorUnitario;
+
+                return new FormItem
+                {
+                    IdProduto = p.IdProduto,
+                    Nome = p.Produto?.Produto ?? "",
+                    Unidade = p.Produto?.Unidade ?? "",
+                    Quantidade = quantidade,
+                    ValorUnitario = p.ValorUnitario,
+                    DescontoPercentual = p.DescontoPercentual,
+                    DescontoValor = R2(bruto * p.DescontoPercentual / 100m)
+                };
+            })
+            .Where(i => i.Quantidade > 0)
+            .ToList();
+
+            if (itens.Count == 0)
+            {
+                MostrarToast("Este pedido não possui itens para importar.", false);
+                return;
+            }
+
+            form.IdFornecedor = pedido.IdFornecedor;
+            form.NumeroCompra = pedido.NumeroCompra;
+            form.Itens = itens;
+            form.Parcelas.Clear();
+
+            if (pedido.IdCondicaoPagamento is > 0)
+                form.IdCondicaoPagamento = pedido.IdCondicaoPagamento.Value;
+
+            draft = new ItemDraft();
+            Recalcular();
+
+            consultaPedidosAberta = false;
+        }
+        catch (Exception ex)
+        {
+            Logger.LogError(ex, "Falha ao carregar o pedido {Numero}", resumo.NumeroCompra);
+            MostrarToast("Erro ao carregar os itens do pedido de compra.", false);
+        }
+    }
+
+    // ===================== Modelos de formulário =====================
+
+    private record ParcelaCondicao(int Numero, int Dias, decimal Percentual, string Forma);
+
+    private class ParcelaPreview
+    {
+        public int Numero { get; set; }
+        public DateTime Vencimento { get; set; }
+        public decimal Valor { get; set; }
+        public string Forma { get; set; } = "";
+    }
+
+    private class FormNota
+    {
+        public bool Novo { get; set; } = true;
+
+        [Required(ErrorMessage = "Informe o número.")]
+        [StringLength(9, ErrorMessage = "O número aceita até 9 caracteres.")]
+        public string Numero { get; set; } = "";
+
+        [Required(ErrorMessage = "Informe o modelo.")]
+        [StringLength(2, ErrorMessage = "O modelo aceita até 2 caracteres.")]
+        public string Modelo { get; set; } = "";
+
+        [Required(ErrorMessage = "Informe a série.")]
+        [StringLength(3, ErrorMessage = "A série aceita até 3 caracteres.")]
+        public string Serie { get; set; } = "";
+
+        [Range(1, int.MaxValue, ErrorMessage = "Selecione um fornecedor.")]
+        public int IdFornecedor { get; set; }
+
+        public DateTime DataEmissao { get; set; } = DateTime.Today;
+        public DateTime? DataChegada { get; set; }
+
+        public string TipoFrete { get; set; } = "CIF";
+
+        public int NumeroCompra { get; set; }
+        public int IdCondicaoPagamento { get; set; }
+        public int IdTransportador { get; set; }
+
+        public string? PlacaVeiculo { get; set; }
+
+        [StringLength(150, ErrorMessage = "As observações aceitam até 150 caracteres.")]
+        public string? Observacoes { get; set; }
+
+        public string Situacao { get; set; } = "CONFERIDA";
+
+        public decimal ValorProdutos { get; set; }
+        public decimal ValorDesconto { get; set; }
+        public decimal ValorTotal { get; set; }
+
+        [Range(0, double.MaxValue, ErrorMessage = "Valor inválido.")]
+        public decimal ValorFrete { get; set; }
+
+        [Range(0, double.MaxValue, ErrorMessage = "Valor inválido.")]
+        public decimal ValorSeguro { get; set; }
+
+        [Range(0, double.MaxValue, ErrorMessage = "Valor inválido.")]
+        public decimal OutrasDespesas { get; set; }
+
+        public List<FormItem> Itens { get; set; } = [];
+        public List<ParcelaPreview> Parcelas { get; set; } = [];
+    }
+
+    private class FormItem
+    {
+        public int IdProduto { get; set; }
+        public string Nome { get; set; } = "";
+        public string Unidade { get; set; } = "";
+
+        public int Quantidade { get; set; }
+        public decimal ValorUnitario { get; set; }
+        public decimal DescontoPercentual { get; set; }
+
+        // Desconto TOTAL do item em R$ (não é por unidade)
+        public decimal DescontoValor { get; set; }
+
+        public decimal ValorTotal { get; set; }
+        public decimal RateioFrete { get; set; }
+        public decimal RateioSeguro { get; set; }
+        public decimal RateioOutras { get; set; }
+        public decimal CustoFinal { get; set; }
+
+        public decimal Bruto => Quantidade * ValorUnitario;
+        public decimal RateioTotal => RateioFrete + RateioSeguro + RateioOutras;
+    }
+
+    private class ItemDraft
+    {
+        public int IdProduto { get; set; }
+        public string Nome { get; set; } = "";
+        public string Unidade { get; set; } = "";
+
+        public int? Quantidade { get; set; }
+        public decimal? ValorUnitario { get; set; }
+        public decimal DescontoPercentual { get; set; }
+        public decimal DescontoValor { get; set; }
+
+        public decimal Bruto => (Quantidade ?? 0) * (ValorUnitario ?? 0);
+        public decimal DescontoTotal => R2((Quantidade ?? 0) * DescontoValor);
+        public decimal Liquido => R2(Bruto - DescontoTotal);
+    }
+}

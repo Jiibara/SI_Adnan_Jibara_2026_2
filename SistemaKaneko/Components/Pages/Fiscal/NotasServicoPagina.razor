@@ -1,0 +1,6 @@
+@page "/notasservico"
+@attribute [Modulo(ModulosSistema.NotasServico)]
+@using SistemaKaneko.Models
+
+@* Notas de Serviço: a tela é a mesma da outra nota, muda só o tipo (ver NotaSaidaTela). *@
+<NotaSaidaTela TipoNota="@TiposNotaSaida.Servico" />

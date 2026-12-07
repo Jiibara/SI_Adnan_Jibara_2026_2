@@ -1,0 +1,227 @@
+﻿@inherits LookupBase
+@using SistemaKaneko.Models
+@using SistemaKaneko.Data
+@using SistemaKaneko.Components.Pages.Produtos
+@using SistemaKaneko.Components
+@using SistemaKaneko.Components.LookUps
+@inject ProdutosRepository ProdutosRepo
+@inject MarcasRepository MarcasRepo
+@inject CategoriasProdutoRepository CategoriasProdutoRepo
+@inject ILogger<ProdutoLookup> Logger
+
+<ModalKeys OnEscape="Fechar" />
+<ModalShell Title="Consulta de Produtos"
+            OverlayClass="overlay-top"
+            ModalClass="modal-wide"
+            OnRequestClose="Fechar">
+    <HeaderContent>
+        <span class="modal-subtitle">@Subtitulo</span>
+    </HeaderContent>
+    <ChildContent>
+        <div class="table-toolbar">
+            <SearchBox @bind-Value="pesquisa" Placeholder="Pesquisar código, produto, unidade, marca ou categoria..." />
+            <span class="result-count">@Filtrados.Count registro(s)</span>
+            @if (PermitirCadastro && Pode(ModulosSistema.Produtos, Acao.Incluir))
+            {
+                <button type="button" class="btn-primary btn-small" @onclick="AbrirCadastro">+ Novo produto</button>
+            }
+        </div>
+
+        <div class="table-scroll" style="max-height: 380px;">
+            @if (carregando)
+            {
+                <div class="loading">Carregando produtos...</div>
+            }
+            else if (Filtrados.Count == 0)
+            {
+                <EmptyState Title="Nenhum produto encontrado"
+                            Description="Altere sua pesquisa ou cadastre um novo produto."
+                            Compact="true" />
+            }
+            else
+            {
+                <table class="data-table">
+                    <thead>
+                        <tr>
+                            <th class="text-right">Cód.</th>
+                            <th>Produto</th>
+                            <th>Unidade</th>
+                            <th>Marca</th>
+                            <th>Categoria</th>
+                            <th class="text-right">Preço Venda</th>
+                            <th class="text-right">Saldo</th>
+                            <th>Situação</th>
+                            <th class="text-center">Ação</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        @foreach (var produto in Filtrados)
+                        {
+                            var marca = MarcaDe(produto);
+                            var categoria = CategoriaDe(produto);
+
+                            <tr @key="produto.IdProduto">
+                                <td class="text-right mono">@produto.IdProduto</td>
+                                <td class="cell-name">@(produto.Produto ?? "—")</td>
+                                <td>@(produto.Unidade ?? "—")</td>
+                                <td>@(marca?.Marca ?? "—")</td>
+                                <td>@(categoria?.CategoriaProduto ?? "—")</td>
+                                <td class="text-right mono">@produto.PrecoVenda.ToString("C2")</td>
+                                <td class="text-right mono">@produto.Saldo.ToString("0.000")</td>
+                                <td><StatusBadge Ativo="@produto.Ativo" /></td>
+                                <td class="text-center">
+                                    <button type="button"
+                                            class="btn-action btn-select"
+                                            disabled="@(produto.Ativo != true)"
+                                            @onclick="() => Selecionar(produto)">
+                                        Selecionar
+                                    </button>
+                                </td>
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+            }
+        </div>
+    </ChildContent>
+    <FooterContent>
+        <button type="button" class="btn-secondary" @onclick="Fechar">Fechar</button>
+    </FooterContent>
+</ModalShell>
+
+@if (cadastrando)
+{
+    <CadastroEmbutido>
+        <ProdutosPagina Embutido="true" OnCadastrado="CadastradoAsync" OnFechado="() => cadastrando = false" />
+    </CadastroEmbutido>
+}
+
+<ToastMessage Message="@MensagemToast"
+              IsError="@(!ToastSucesso)"
+              OnClose="FecharToast" />
+
+@code {
+    [Parameter] public EventCallback<Produtos> OnSelect { get; set; }
+    [Parameter] public EventCallback OnClose { get; set; }
+    [Parameter] public bool PermitirCadastro { get; set; } = true;
+    [Parameter] public string Subtitulo { get; set; } = "Selecione o produto";
+    [Parameter] public string? CategoriaFiltro { get; set; }
+
+    private List<Produtos> todos = [];
+    private List<Marcas> marcas = [];
+    private List<CategoriasProduto> categorias = [];
+
+    private string pesquisa = "";
+
+    private bool carregando = true;
+    private bool cadastrando;
+
+    private List<Produtos> Filtrados
+    {
+        get
+        {
+            var termo = pesquisa.Trim();
+            var filtroCategoria = CategoriaFiltro ?? DetectarCategoria(termo);
+
+            return todos
+                .Where(p =>
+                {
+                    var marca = MarcaDe(p);
+                    var categoria = CategoriaDe(p);
+
+                    if (!string.IsNullOrWhiteSpace(filtroCategoria) && !CategoriaCorresponde(categoria?.CategoriaProduto, filtroCategoria))
+                        return false;
+
+                    return termo.Length == 0 ||
+                           $"{p.IdProduto} {p.Produto} {p.Unidade} {marca?.Marca} {categoria?.CategoriaProduto}"
+                               .Contains(termo, StringComparison.OrdinalIgnoreCase);
+                })
+                .ToList();
+        }
+    }
+
+    private static string? DetectarCategoria(string termo)
+    {
+        var busca = RemoverAcentos(termo).ToLowerInvariant();
+
+        if (busca.Contains("processador") || busca.Contains("cpu")) return "processador";
+        if (busca.Contains("placa mae") || busca.Contains("motherboard") || busca.Contains("mainboard")) return "placa-mae";
+        if (busca.Contains("memoria") || busca.Contains("ram")) return "memoria";
+        if (busca.Contains("hd") || busca.Contains("ssd") || busca.Contains("armazenamento")) return "armazenamento";
+
+        return null;
+    }
+
+    private static bool CategoriaCorresponde(string? categoria, string filtro)
+    {
+        if (string.IsNullOrWhiteSpace(categoria)) return false;
+
+        var nome = RemoverAcentos(categoria).ToLowerInvariant();
+        return filtro switch
+        {
+            "processador" => nome.Contains("processador"),
+            "placa-mae" => nome.Contains("placa mae") || nome.Contains("placa-mae") || nome.Contains("motherboard") || nome.Contains("mainboard"),
+            "memoria" => nome.Contains("memoria"),
+            "armazenamento" => nome.Contains("hd") || nome.Contains("ssd") || nome.Contains("armazenamento") || nome.Contains("disco") || nome.Contains("storage"),
+            _ => nome.Contains(RemoverAcentos(filtro).ToLowerInvariant())
+        };
+    }
+
+    private static string RemoverAcentos(string valor)
+    {
+        var normalizado = valor.Normalize(System.Text.NormalizationForm.FormD);
+        return string.Concat(normalizado.Where(c => System.Globalization.CharUnicodeInfo.GetUnicodeCategory(c) != System.Globalization.UnicodeCategory.NonSpacingMark));
+    }
+
+    private Marcas? MarcaDe(Produtos produto) =>
+        produto.Marca ?? marcas.FirstOrDefault(m => m.IdMarca == produto.IdMarca);
+
+    private CategoriasProduto? CategoriaDe(Produtos produto) =>
+        produto.CategoriasProduto ?? categorias.FirstOrDefault(c => c.IdCategoriaProduto == produto.IdCategoriaProduto);
+
+    protected override async Task OnInitializedAsync() => await CarregarAsync();
+
+    private async Task CarregarAsync()
+    {
+        carregando = true;
+
+        try
+        {
+            todos = (await ProdutosRepo.ListarAsync()).ToList();
+            marcas = (await MarcasRepo.ListarAsync()).ToList();
+            categorias = (await CategoriasProdutoRepo.ListarAsync()).ToList();
+        }
+        catch (Exception ex)
+        {
+            Logger.LogError(ex, "Falha ao listar produtos para consulta");
+            todos = [];
+            marcas = [];
+            categorias = [];
+            MostrarToast("Não foi possível carregar os produtos.", false);
+        }
+        finally
+        {
+            carregando = false;
+        }
+    }
+
+    private Task Fechar() => OnClose.InvokeAsync();
+
+    private Task Selecionar(Produtos produto) => OnSelect.InvokeAsync(produto);
+
+    // ===== "+ Novo": cadastro completo (ProdutosPagina embutida) =====
+
+    private void AbrirCadastro()
+    {
+        if (SemPermissao(ModulosSistema.Produtos, Acao.Incluir)) return;
+        cadastrando = true;
+    }
+
+    private async Task CadastradoAsync(int id)
+    {
+        cadastrando = false;
+        await CarregarAsync();
+        var novo = todos.FirstOrDefault(x => x.IdProduto == id);
+        await SelecionarCadastradoAsync(novo, novo?.Ativo, OnSelect);
+    }
+}

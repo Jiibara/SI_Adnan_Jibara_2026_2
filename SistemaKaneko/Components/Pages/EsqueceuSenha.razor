@@ -1,0 +1,80 @@
+@page "/esqueceusenha"
+@attribute [AllowAnonymous]
+@layout SistemaKaneko.Components.Layout.LoginLayout
+@using System.ComponentModel.DataAnnotations
+@using SistemaKaneko.Notificacoes
+@inject RecuperacaoSenhaService Recuperacao
+
+@* "Esqueceu a senha?" (UC406). Página estática (como o login): usa o IP e o endereço da requisição. *@
+
+<PageTitle>Recuperar senha</PageTitle>
+
+<div class="login-conteudo">
+    <h1 class="login-titulo">Recuperar senha</h1>
+
+    @if (enviado)
+    {
+        <div class="login-aviso">
+            Se o e-mail informado estiver cadastrado e ativo, você receberá um e-mail com um link
+            para criar uma nova senha. O link vale por @Recuperacao.ValidadeMinutos minutos.
+        </div>
+    }
+    else
+    {
+        <p class="login-texto">
+            Informe o e-mail do seu cadastro. Enviaremos um link para você criar uma nova senha.
+        </p>
+
+        <EditForm Model="Input" FormName="esqueceusenha" method="post" OnValidSubmit="EnviarAsync" class="login-form">
+            <DataAnnotationsValidator />
+
+            @if (!string.IsNullOrEmpty(erro))
+            {
+                <div class="login-erro">@erro</div>
+            }
+
+            <div class="field">
+                <label for="email">E-mail</label>
+                <InputText id="email" type="email" class="form-input" @bind-Value="Input.Email" autocomplete="email" autofocus />
+                <ValidationMessage For="@(() => Input.Email)" />
+            </div>
+            <button type="submit" class="btn-primary login-botao">Enviar link</button>
+        </EditForm>
+    }
+
+    <div class="login-links">
+        <a href="/login">Voltar para o login</a>
+    </div>
+</div>
+
+@code {
+    [CascadingParameter] private HttpContext HttpContext { get; set; } = default!;
+    [SupplyParameterFromForm] private EsqueceuInput Input { get; set; } = new();
+
+    private bool enviado;
+    private string? erro;
+
+    private async Task EnviarAsync()
+    {
+        var req = HttpContext.Request;
+        var urlBase = $"{req.Scheme}://{req.Host}{req.PathBase}";
+        var ip = HttpContext.Connection.RemoteIpAddress?.ToString();
+
+        if (!await Recuperacao.SolicitarAsync(Input.Email, ip, urlBase))
+        {
+            erro = RecuperacaoSenhaService.MensagemLimite;
+            return;
+        }
+
+        enviado = true;
+    }
+
+    private class EsqueceuInput
+    {
+        // Só o e-mail: o login não é aceito para pedir o link.
+        [Required(ErrorMessage = "Informe o e-mail.")]
+        [StringLength(50, ErrorMessage = "Informe um e-mail válido.")]
+        [EmailAddress(ErrorMessage = "Informe um e-mail válido.")]
+        public string Email { get; set; } = "";
+    }
+}

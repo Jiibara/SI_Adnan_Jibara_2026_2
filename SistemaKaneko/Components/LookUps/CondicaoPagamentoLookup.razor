@@ -1,0 +1,134 @@
+@inherits LookupBase
+@using SistemaKaneko.Models
+@using SistemaKaneko.Data
+@using SistemaKaneko.Components.Pages.Financeiro
+@inject CondicoesPagamentoRepository CondicoesRepo
+@inject ILogger<CondicaoPagamentoLookup> Logger
+
+<LookupModal Titulo="Consulta de Condições de Pagamento"
+             Subtitulo="@Subtitulo"
+             OnFechar="Fechar"
+             @bind-Pesquisa="pesquisa"
+             Placeholder="Pesquisar condição de pagamento..."
+             Itens="@Filtradas"
+             Carregando="@carregando"
+             TextoCarregando="Carregando condições..."
+             TituloVazio="Nenhuma condição encontrada">
+    <Acoes>
+        @if (OnClear.HasDelegate)
+        {
+            <button type="button" class="btn-secondary btn-small" @onclick="Limpar">Limpar seleção</button>
+        }
+        @if (PermitirCadastro && Pode(ModulosSistema.CondicoesPagamento, Acao.Incluir))
+        {
+            <button type="button" class="btn-primary btn-small" @onclick="AbrirCadastro">+ Nova condição</button>
+        }
+    </Acoes>
+    <Cabecalho>
+        <tr>
+            <th class="text-right">Cód.</th>
+            <th>Condição de Pagamento</th>
+            <th class="text-right">Parcelas</th>
+            <th>Situação</th>
+            <th></th>
+        </tr>
+    </Cabecalho>
+    <Linha Context="cp">
+        <tr @key="cp.IdCondicaoPagamento">
+            <td class="text-right mono">@cp.IdCondicaoPagamento</td>
+            <td class="cell-name">@(cp.CondicaoPagamento ?? "—")</td>
+            <td class="text-right">@cp.NumeroParcela</td>
+            <td><StatusBadge Ativo="@cp.Ativo" /></td>
+            <td class="text-right">
+                <button type="button" class="btn-action btn-select"
+                        disabled="@(cp.Ativo != true)"
+                        @onclick="() => Selecionar(cp)">
+                    Selecionar
+                </button>
+            </td>
+        </tr>
+    </Linha>
+</LookupModal>
+
+@if (cadastrando)
+{
+    <CadastroEmbutido>
+        <CondicoesPagamentoPagina Embutido="true" OnCadastrado="CadastradoAsync" OnFechado="() => cadastrando = false" />
+    </CadastroEmbutido>
+}
+
+<ToastMessage Message="@MensagemToast" IsError="@(!ToastSucesso)" OnClose="FecharToast" />
+
+@code {
+    [Parameter] public EventCallback<CondicaoPagamentos> OnSelect { get; set; }
+    [Parameter] public EventCallback OnClose { get; set; }
+
+    // Se informado, exibe o botão "Limpar seleção" (para campos opcionais).
+    [Parameter] public EventCallback OnClear { get; set; }
+
+    // Exibe o botão "+ Nova condição" (abre o cadastro completo de condições).
+    [Parameter] public bool PermitirCadastro { get; set; } = true;
+
+    [Parameter] public string Subtitulo { get; set; } = "Selecione a condição de pagamento";
+
+    private List<CondicaoPagamentos> condicoes = [];
+    private string pesquisa = "";
+    private bool carregando = true;
+    private bool cadastrando;
+
+    private List<CondicaoPagamentos> Filtradas
+    {
+        get
+        {
+            var f = (pesquisa ?? "").Trim();
+
+            return condicoes
+                .Where(c => f.Length == 0 || $"{c.IdCondicaoPagamento} {c.CondicaoPagamento}"
+                    .Contains(f, StringComparison.OrdinalIgnoreCase))
+                .OrderBy(c => c.CondicaoPagamento ?? "")
+                .ToList();
+        }
+    }
+
+    protected override async Task OnInitializedAsync() => await CarregarAsync();
+
+    private async Task CarregarAsync()
+    {
+        carregando = true;
+        try
+        {
+            var resultado = await CondicoesRepo.ListarAsync();
+            condicoes = resultado?.ToList() ?? [];
+        }
+        catch (Exception ex)
+        {
+            Logger.LogError(ex, "Falha ao listar condições de pagamento");
+            condicoes = [];
+            MostrarToast("Não foi possível carregar as condições de pagamento.", false);
+        }
+        finally
+        {
+            carregando = false;
+        }
+    }
+
+    private Task Selecionar(CondicaoPagamentos c) => OnSelect.InvokeAsync(c);
+    private Task Fechar() => OnClose.InvokeAsync();
+    private Task Limpar() => OnClear.InvokeAsync();
+
+    // ===== "+ Nova condição": cadastro completo (CondicoesPagamentoPagina embutida) =====
+
+    private void AbrirCadastro()
+    {
+        if (SemPermissao(ModulosSistema.CondicoesPagamento, Acao.Incluir)) return;
+        cadastrando = true;
+    }
+
+    private async Task CadastradoAsync(int id)
+    {
+        cadastrando = false;
+        await CarregarAsync();
+        var nova = condicoes.FirstOrDefault(c => c.IdCondicaoPagamento == id);
+        await SelecionarCadastradoAsync(nova, nova?.Ativo, OnSelect);
+    }
+}

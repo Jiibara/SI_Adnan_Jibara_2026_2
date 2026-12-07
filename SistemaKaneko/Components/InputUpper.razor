@@ -1,0 +1,76 @@
+@using System.Linq.Expressions
+@using Microsoft.AspNetCore.Components.Forms
+
+@if (Multiline)
+{
+    <textarea autocapitalize="characters"
+              spellcheck="false"
+              rows="@Rows"
+              maxlength="@MaxLength"
+              @attributes="Atributos"
+              class="@Classe"
+              value="@Value"
+              @oninput="AoAlterar"></textarea>
+}
+else
+{
+    <input type="text"
+           autocapitalize="characters"
+           spellcheck="false"
+           maxlength="@MaxLength"
+           @attributes="Atributos"
+           class="@Classe"
+           value="@Value"
+           @oninput="AoAlterar" />
+}
+
+@code {
+    [CascadingParameter] private EditContext? EditContext { get; set; }
+
+    [Parameter] public string? Value { get; set; }
+    [Parameter] public EventCallback<string?> ValueChanged { get; set; }
+    [Parameter] public Expression<Func<string?>>? ValueExpression { get; set; }
+    [Parameter] public bool Multiline { get; set; }
+    [Parameter] public int Rows { get; set; } = 3;
+    [Parameter] public int MaxLength { get; set; } = 150;
+
+    [Parameter(CaptureUnmatchedValues = true)]
+    public Dictionary<string, object>? Atributos { get; set; }
+
+    private FieldIdentifier _campo;
+    private bool _temCampo;
+
+    protected override void OnParametersSet()
+    {
+        _temCampo = EditContext is not null && ValueExpression is not null;
+
+        if (_temCampo)
+            _campo = FieldIdentifier.Create(ValueExpression!);
+    }
+
+    private string Classe
+    {
+        get
+        {
+            var extra = Atributos is not null && Atributos.TryGetValue("class", out var c)
+                ? c?.ToString()
+                : null;
+
+            var validacao = _temCampo ? EditContext!.FieldCssClass(_campo) : null;
+
+            return string.Join(' ', new[] { extra, validacao, "input-upper" }
+                .Where(s => !string.IsNullOrWhiteSpace(s)));
+        }
+    }
+
+    private async Task AoAlterar(ChangeEventArgs e)
+    {
+        var novo = e.Value?.ToString()?.ToUpperInvariant();
+
+        Value = novo;
+        await ValueChanged.InvokeAsync(novo);
+
+        if (_temCampo)
+            EditContext!.NotifyFieldChanged(_campo);
+    }
+}

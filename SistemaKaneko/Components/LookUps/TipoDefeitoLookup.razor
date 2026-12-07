@@ -1,0 +1,127 @@
+﻿@inherits LookupBase
+@using SistemaKaneko.Models
+@using SistemaKaneko.Data
+@using SistemaKaneko.Components.Pages.Defeitos
+@inject TiposDefeitoRepository TiposDefeitoRepo
+@inject ILogger<TipoDefeitoLookup> Logger
+
+<LookupModal Titulo="Consulta de Tipo de Defeito"
+             Subtitulo="@Subtitulo"
+             OnFechar="Fechar"
+             @bind-Pesquisa="pesquisa"
+             Placeholder="Pesquisar tipo de defeito..."
+             Itens="@Filtrados"
+             Carregando="@carregando"
+             TextoCarregando="Carregando tipos de defeito..."
+             TituloVazio="Nenhum tipo de defeito encontrado">
+    <Acoes>
+        @if (PermitirCadastro && Pode(ModulosSistema.TiposDefeito, Acao.Incluir))
+        {
+            <button type="button" class="btn-primary btn-small" @onclick="AbrirCadastro">+ Novo tipo de defeito</button>
+        }
+    </Acoes>
+    <Cabecalho>
+        <tr>
+            <th class="text-right">Cód.</th>
+            <th>Tipo de Defeito</th>
+            <th>Situação</th>
+            <th></th>
+        </tr>
+    </Cabecalho>
+    <Linha Context="d">
+        <tr @key="d.IdTipoDefeito">
+            <td class="text-right mono">@d.IdTipoDefeito</td>
+            <td class="cell-name">@(d.TipoDefeito ?? "—")</td>
+            <td><StatusBadge Ativo="@d.Ativo" /></td>
+            <td class="text-right">
+                <button type="button" class="btn-action btn-select"
+                        disabled="@(d.Ativo != true)"
+                        @onclick="() => Selecionar(d)">
+                    Selecionar
+                </button>
+            </td>
+        </tr>
+    </Linha>
+</LookupModal>
+
+@if (cadastrando)
+{
+    <CadastroEmbutido>
+        <TiposDefeitoPagina Embutido="true" OnCadastrado="CadastradoAsync" OnFechado="() => cadastrando = false" />
+    </CadastroEmbutido>
+}
+
+<ToastMessage Message="@MensagemToast" IsError="@(!ToastSucesso)" OnClose="FecharToast" />
+
+@code {
+    [Parameter] public EventCallback<TiposDefeito> OnSelect { get; set; }
+    [Parameter] public EventCallback OnClose { get; set; }
+
+    // Exibe o botão "+ Novo tipo de defeito" (abre o cadastro completo).
+    [Parameter] public bool PermitirCadastro { get; set; } = true;
+
+    [Parameter] public string Subtitulo { get; set; } = "Selecione o tipo de defeito";
+
+    private List<TiposDefeito> tiposDefeito = [];
+
+    private string pesquisa = "";
+
+    private bool carregando = true;
+    private bool cadastrando;
+
+    private List<TiposDefeito> Filtrados
+    {
+        get
+        {
+            var f = (pesquisa ?? "").Trim();
+
+            return tiposDefeito
+                .Where(d => f.Length == 0 || $"{d.IdTipoDefeito} {d.TipoDefeito}"
+                    .Contains(f, StringComparison.OrdinalIgnoreCase))
+                .OrderBy(d => d.TipoDefeito ?? "")
+                .ToList();
+        }
+    }
+
+    protected override async Task OnInitializedAsync() => await CarregarAsync();
+
+    private async Task CarregarAsync()
+    {
+        carregando = true;
+        try
+        {
+            var resultado = await TiposDefeitoRepo.ListarAsync();
+            tiposDefeito = resultado?.ToList() ?? [];
+        }
+        catch (Exception ex)
+        {
+            Logger.LogError(ex, "Falha ao listar tipos de defeito");
+            tiposDefeito = [];
+            MostrarToast("Não foi possível carregar os tipos de defeito.", false);
+        }
+        finally
+        {
+            carregando = false;
+        }
+    }
+
+    private Task Fechar() => OnClose.InvokeAsync();
+
+    private Task Selecionar(TiposDefeito d) => OnSelect.InvokeAsync(d);
+
+    // ===== "+ Novo": cadastro completo (TiposDefeitoPagina embutida) =====
+
+    private void AbrirCadastro()
+    {
+        if (SemPermissao(ModulosSistema.TiposDefeito, Acao.Incluir)) return;
+        cadastrando = true;
+    }
+
+    private async Task CadastradoAsync(int id)
+    {
+        cadastrando = false;
+        await CarregarAsync();
+        var novo = tiposDefeito.FirstOrDefault(x => x.IdTipoDefeito == id);
+        await SelecionarCadastradoAsync(novo, novo?.Ativo, OnSelect);
+    }
+}

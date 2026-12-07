@@ -1,0 +1,19 @@
+@implements IDisposable
+@inject PermissoesService Permissoes
+
+@* Faixa no topo enquanto o banco não responde (ver PermissoesService.SemConexao).
+   Some sozinha quando a releitura periódica volta a funcionar. *@
+@if (Permissoes.SemConexao)
+{
+    <div class="aviso-sem-banco" role="alert">
+        @Banco.MensagemSemBanco
+    </div>
+}
+
+@code {
+    protected override void OnInitialized() => Permissoes.Alteradas += Redesenhar;
+
+    private void Redesenhar() => InvokeAsync(StateHasChanged);
+
+    public void Dispose() => Permissoes.Alteradas -= Redesenhar;
+}

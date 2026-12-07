@@ -1,0 +1,736 @@
+﻿@page "/fornecedores"
+@attribute [Modulo(ModulosSistema.Fornecedores)]
+@attribute [Microsoft.AspNetCore.Authorization.Authorize]
+@inherits FormularioBase
+@using System.ComponentModel.DataAnnotations
+@using System.Text
+@using Microsoft.AspNetCore.Components.Forms
+@using Npgsql
+@using SistemaKaneko.Models
+@using SistemaKaneko.Data
+@using SistemaKaneko.Components
+@using SistemaKaneko.Components.LookUps
+@inject FornecedoresRepository FornecedoresRepo
+@inject ContatosRepository ContatosRepo
+@inject CidadesRepository CidadesRepo
+@inject EstadosRepository EstadosRepo
+@inject ILogger<FornecedoresPagina> Logger
+
+@* Aberta pelo "+ Novo" de uma consulta (Embutido): só o formulário, sem a listagem. *@
+@if (!Embutido)
+{
+    <PageTitle>Fornecedores</PageTitle>
+
+    <div class="page-container">
+        <PageHeader Title="Fornecedores"
+                    Label="CADASTROS"
+                    Description="Consulta e gerenciamento de fornecedores">
+            <Action>
+                @if (Pode(ModulosSistema.Fornecedores, Acao.Incluir))
+                {
+                    <button type="button" class="btn-primary" @onclick="Novo">
+                        <span>+</span> Novo Fornecedor
+                    </button>
+                }
+            </Action>
+        </PageHeader>
+
+        <TabelaCadastro Itens="@Filtrados"
+                        @bind-Filtro="filtro"
+                        Placeholder="Pesquisar fornecedor, CPF/CNPJ, cidade, telefone ou e-mail..."
+                        Carregando="@carregando"
+                        TextoCarregando="Carregando fornecedores..."
+                        TituloVazio="Nenhum fornecedor encontrado"
+                        DescricaoVazio="Cadastre um novo fornecedor ou altere sua pesquisa.">
+            <Cabecalho>
+                <tr>
+                    <th class="text-right">Cód.</th>
+                    <th>Fornecedor</th>
+                    <th>Tipo</th>
+                    <th>CPF/CNPJ</th>
+                    <th>Cidade</th>
+                    <th>Telefone</th>
+                    <th>E-mail</th>
+                    <th>Situação</th>
+                    <th class="text-right">Ações</th>
+                </tr>
+            </Cabecalho>
+            <Linha Context="f">
+                <tr @key="f.IdFornecedor">
+                    <td class="text-right mono">@f.IdFornecedor</td>
+                    <td class="cell-name">
+                        @(f.Fornecedor ?? "—")
+                        @if (!string.IsNullOrWhiteSpace(f.NomeFantasia))
+                        {
+                            <div class="cell-sub">@f.NomeFantasia</div>
+                        }
+                    </td>
+                    <td>@(f.TipoPessoa == "PF" ? "Física" : "Jurídica")</td>
+                    <td class="mono">@(string.IsNullOrWhiteSpace(f.CpfCnpj) ? "—" : FormatarDocumento(f.CpfCnpj, f.TipoPessoa))</td>
+                    <td>@TextoCidade(f)</td>
+                    <td>@(string.IsNullOrWhiteSpace(f.Fone) ? "—" : FormatarFone(f.Fone))</td>
+                    <td>@(string.IsNullOrWhiteSpace(f.Email) ? "—" : f.Email)</td>
+                    <td><StatusBadge Ativo="@f.Ativo" /></td>
+                    <td>
+                        <ActionButtons OnEdit="@(() => Editar(f))"
+                                       OnDelete="@(() => AbrirConfirmacao(f))"
+                                       PodeEditar="@Pode(ModulosSistema.Fornecedores, Acao.Editar)"
+                                       PodeExcluir="@Pode(ModulosSistema.Fornecedores, Acao.Deletar)" />
+                    </td>
+                </tr>
+            </Linha>
+            <Rodape>
+                <span>Total de fornecedores: <strong>@(todos?.Count ?? 0)</strong></span>
+            </Rodape>
+        </TabelaCadastro>
+    </div>
+}
+
+@* ===== 1. Formulário de fornecedor ===== *@
+@if (mostrandoForm)
+{
+    <EditForm @ref="editForm" Model="form" OnValidSubmit="SalvarAsync">
+        <DataAnnotationsValidator />
+        <ModalKeys OnEscape="TentarFechar" OnEnter="SalvarAsync" />
+        <ModalShell Title="@(form.IdFornecedor == 0 ? "Novo Fornecedor" : "Editar Fornecedor")"
+                    ModalClass="modal-wide modal-fornecedor"
+                    OnRequestClose="TentarFechar">
+            <HeaderContent>
+                <div class="modal-header-status">
+                    <span class="modal-badge @(form.IdFornecedor == 0 ? "badge-new" : "badge-edit")">
+                        @(form.IdFornecedor == 0 ? "INSERIR" : "ALTERAR")
+                    </span>
+                    <label class="modal-header-active">
+                        <InputCheckbox @bind-Value="form.Ativo" />
+                        <span>Ativo</span>
+                    </label>
+                </div>
+            </HeaderContent>
+            <ChildContent>
+                <div class="form-stack">
+                    <div class="form-section">
+
+                        @* Tipo de pessoa *@
+                        <div class="form-grid" style="--cols: 220px">
+                            <div class="field">
+                                <label>Tipo de pessoa <span>*</span></label>
+                                <InputSelect class="form-input" @bind-Value="form.TipoPessoa" @bind-Value:after="AoMudarTipo">
+                                    <option value="PJ">Jurídica</option>
+                                    <option value="PF">Física</option>
+                                </InputSelect>
+                            </div>
+                        </div>
+
+                        @* Fornecedor | Nome fantasia *@
+                        <div class="form-grid" style="--cols: 80px minmax(260px, 2fr) minmax(200px, 1.2fr)">
+                            <div class="field">
+                                <label>Código</label>
+                                <InputNumero TValue="int" class="form-input readonly-field" style="text-align: right;" @bind-Value="form.IdFornecedor" readonly />
+                            </div>
+                            <div class="field">
+                                <label>Fornecedor <span>*</span></label>
+                                <InputUpper class="form-input" @bind-Value="form.Fornecedor" MaxLength="50" />
+                                <ValidationMessage For="@(() => form.Fornecedor)" />
+                            </div>
+                            <div class="field">
+                                <label>@(form.EhPJ ? "Nome fantasia" : "Apelido")</label>
+                                <InputUpper class="form-input" @bind-Value="form.NomeFantasia" MaxLength="50" />
+                                <ValidationMessage For="@(() => form.NomeFantasia)" />
+                            </div>
+                        </div>
+
+                        @* Logradouro | Número | Complemento *@
+                        <div class="form-grid" style="--cols: minmax(280px, 2fr) 110px minmax(180px, 1fr)">
+                            <div class="field">
+                                <label>Logradouro</label>
+                                <InputUpper class="form-input" @bind-Value="form.Logradouro" MaxLength="50" />
+                                <ValidationMessage For="@(() => form.Logradouro)" />
+                            </div>
+                            <div class="field">
+                                <label>Número</label>
+                                <InputNumero TValue="int?"
+                                             class="form-input"
+                                             @bind-Value="form.Numero"
+                                             min="0"
+                                             max="99999"
+                                             oninput="if (this.value.length > 5) this.value = this.value.slice(0, 5)" />
+                                             <ValidationMessage For="@(() => form.Numero)" />
+                            </div>
+                            <div class="field">
+                                <label>Complemento</label>
+                                <InputUpper class="form-input" @bind-Value="form.Complemento" MaxLength="25" />
+                                <ValidationMessage For="@(() => form.Complemento)" />
+                            </div>
+                        </div>
+
+                        @* Bairro | CEP | Cidade *@
+                        <div class="form-grid" style="--cols: minmax(200px, 1.2fr) 150px minmax(240px, 1.5fr)">
+                            <div class="field">
+                                <label>Bairro</label>
+                                <InputUpper class="form-input" @bind-Value="form.Bairro" MaxLength="25" />
+                                <ValidationMessage For="@(() => form.Bairro)" />
+                            </div>
+                            <div class="field">
+                                <label>CEP</label>
+                                <InputText class="form-input"
+                                           Value="@form.Cep"
+                                           ValueChanged="@((string? v) => AlterarCep(v))"
+                                           ValueExpression="@(() => form.Cep)"
+                                           maxlength="9" />
+                                <ValidationMessage For="@(() => form.Cep)" />
+                            </div>
+                            <div class="field">
+                                <label>Cidade <span>*</span></label>
+                                <CidadeField Value="form.IdCidade" OnSearch="AbrirConsultaCidades" />
+                                <ValidationMessage For="@(() => form.IdCidade)" />
+                            </div>
+                        </div>
+
+                        @* Site *@
+                        <div class="form-grid" style="--cols: minmax(280px, 1fr)">
+                            <div class="field">
+                                <label>Site</label>
+                                <InputUpper class="form-input"
+                                            @bind-Value="form.Site"
+                                            MaxLength="50" />
+                                            <ValidationMessage For="@(() => form.Site)" />
+                            </div>
+                        </div>
+
+                        @* CNPJ/CPF | Inscrição estadual/RG *@
+                        <div class="form-grid" style="--cols: minmax(200px, 1fr) minmax(200px, 1fr)">
+                            <div class="field">
+                                <label>@(form.EhPJ ? "CNPJ" : "CPF")</label>
+                                <InputText class="form-input"
+                                           Value="@form.CpfCnpj"
+                                           ValueChanged="@((string? v) => AlterarDocumento(v))"
+                                           ValueExpression="@(() => form.CpfCnpj)"
+                                           maxlength="18" />
+                                <ValidationMessage For="@(() => form.CpfCnpj)" />
+                            </div>
+                            <div class="field">
+                                <label>@(form.EhPJ ? "Inscrição estadual" : "RG")</label>
+                                <InputUpper class="form-input" @bind-Value="form.RgInscEst" MaxLength="14" />
+                                <ValidationMessage For="@(() => form.RgInscEst)" />
+                            </div>
+                        </div>
+
+                        @* Condição de pagamento *@
+                        <div class="form-grid" style="--cols: minmax(280px, 1fr)">
+                            <div class="field">
+                                <label>Condição de pagamento</label>
+                                <CondicaoPagamentoField Value="form.IdCondicaoPagamento" OnSearch="AbrirConsultaCondicoes" />
+                            </div>
+                        </div>
+
+                    </div>
+
+                    <ContatosEditor Emails="form.Emails"
+                                    Telefones="form.Telefones"
+                                    Multiplos="contatosInstalado"
+                                    TamanhoEmail="@(contatosInstalado ? ContatosRepository.TamanhoEmail : ContatosRepository.TamanhoEmailSemScript)" />
+                </div>
+            </ChildContent>
+            <FooterContent>
+                <button type="button" class="btn-secondary" @onclick="TentarFechar" disabled="@salvando">Cancelar</button>
+                <button type="submit" class="btn-primary" disabled="@salvando">
+                    @(salvando ? "Salvando..." : form.IdFornecedor == 0 ? "Cadastrar" : "Salvar alterações")
+                </button>
+            </FooterContent>
+        </ModalShell>
+    </EditForm>
+}
+
+@* ===== 2. Consulta de cidades ===== *@
+@if (consultaCidadesAberta)
+{
+    <CidadeLookup OnSelect="SelecionarCidade"
+                  OnClose="FecharConsultaCidades"
+                  Subtitulo="Selecione a cidade do fornecedor" />
+}
+
+@* ===== 3. Consulta de condições de pagamento ===== *@
+@if (consultaCondicoesAberta)
+{
+    <CondicaoPagamentoLookup OnSelect="SelecionarCondicao"
+                             OnClose="FecharConsultaCondicoes"
+                             OnClear="LimparCondicao" />
+}
+
+@* ===== Confirmações ===== *@
+<ConfirmarDescarte Visivel="ConfirmandoDescarte" OnContinuar="ContinuarEditando" OnDescartar="DescartarAlteracoes" />
+
+@if (confirmandoExclusao is not null)
+{
+    <ModalKeys OnEscape="FecharConfirmacao" />
+    <ConfirmDialog Title="Excluir fornecedor?"
+                   Message="@($"Deseja realmente excluir o fornecedor {confirmandoExclusao.Fornecedor}? Essa operação não poderá ser desfeita.")"
+                   Icon="!"
+                   CancelText="Cancelar"
+                   ConfirmText="Excluir"
+                   BusyText="Excluindo..."
+                   Danger="true"
+                   Busy="@excluindo"
+                   OnCancel="FecharConfirmacao"
+                   OnConfirm="ExcluirAsync" />
+}
+
+<ToastMessage Message="@MensagemToast"
+              IsError="@(!ToastSucesso)"
+              OnClose="FecharToast" />
+
+@code {
+    private List<Fornecedores>? todos;
+    private List<Cidades> cidades = [];
+    private List<Estados> estados = [];
+
+    private FormFornecedor form = new();
+    private EditForm? editForm;
+
+    private string filtro = "";
+
+    private bool carregando = true;
+    private bool mostrandoForm;
+    private bool consultaCidadesAberta;
+    private bool consultaCondicoesAberta;
+    private bool salvando;
+    private bool contatosInstalado;
+    private bool excluindo;
+
+    private Fornecedores? confirmandoExclusao;
+
+    // ===== Listas e textos derivados =====
+
+    private List<Fornecedores> Filtrados
+    {
+        get
+        {
+            if (todos is null) return [];
+            var f = (filtro ?? "").Trim();
+            if (f.Length == 0) return todos;
+
+            var digitos = Digitos(f);
+
+            return todos.Where(x =>
+            {
+                var texto = $"{x.IdFornecedor} {x.Fornecedor} {x.NomeFantasia} {x.CpfCnpj} {FormatarDocumento(x.CpfCnpj, x.TipoPessoa)} " +
+                            $"{TextoCidade(x)} {x.Fone} {x.Email} {x.Site}";
+
+                return texto.Contains(f, StringComparison.OrdinalIgnoreCase)
+                    || (digitos.Length > 0 && Digitos(x.CpfCnpj).Contains(digitos));
+            }).ToList();
+        }
+    }
+
+    private Estados? EstadoDe(Cidades? c) =>
+        c is null ? null : (c.Estado ?? estados.FirstOrDefault(e => e.IdEstado == c.IdEstado));
+
+    private Cidades? CidadeDe(Fornecedores? f) =>
+        f is null ? null : (f.Cidade ?? (f.IdCidade is int id ? cidades.FirstOrDefault(c => c.IdCidade == id) : null));
+
+    private string TextoCidade(Fornecedores? f)
+    {
+        if (f is null) return "—";
+        var c = CidadeDe(f);
+        if (c is null) return "—";
+
+        var uf = EstadoDe(c)?.Uf;
+        return string.IsNullOrWhiteSpace(uf) ? (c.Cidade ?? "—") : $"{c.Cidade} - {uf}";
+    }
+
+    // ===== Carga =====
+
+    protected override async Task OnInitializedAsync()
+    {
+        await CarregarAsync();
+        if (Embutido) Novo();
+    }
+
+    private async Task CarregarAsync()
+    {
+        carregando = true;
+        try
+        {
+            var resultFornecedores = await FornecedoresRepo.ListarAsync();
+            todos = resultFornecedores?.ToList() ?? [];
+
+            contatosInstalado = await ContatosRepo.InstaladoAsync();
+
+            var resultCidades = await CidadesRepo.ListarAsync();
+            cidades = resultCidades?.ToList() ?? [];
+
+            var resultEstados = await EstadosRepo.ListarAsync();
+            estados = resultEstados?.ToList() ?? [];
+        }
+        catch (Exception ex)
+        {
+            Logger.LogError(ex, "Falha ao listar fornecedores");
+            todos ??= [];
+            cidades ??= [];
+            estados ??= [];
+            MostrarToast("Não foi possível carregar os fornecedores.", false);
+        }
+        finally
+        {
+            carregando = false;
+        }
+    }
+
+    // ===== 1. Formulário de fornecedor =====
+
+    private void Novo()
+    {
+        if (SemPermissao(ModulosSistema.Fornecedores, Acao.Incluir)) return;
+        form = new FormFornecedor();
+        MarcarComoOriginal(ChaveForm());
+        mostrandoForm = true;
+    }
+
+    private async Task Editar(Fornecedores f)
+    {
+        if (SemPermissao(ModulosSistema.Fornecedores, Acao.Editar)) return;
+        if (f is null) return;
+
+        var tipo = f.TipoPessoa == "PF" ? "PF" : "PJ";
+
+        form = new FormFornecedor
+            {
+                IdFornecedor = f.IdFornecedor,
+                TipoPessoa = tipo,
+                Fornecedor = f.Fornecedor ?? "",
+                NomeFantasia = f.NomeFantasia,
+                Logradouro = f.Logradouro,
+                Numero = f.Numero ?? 0,
+                Complemento = f.Complemento,
+                Bairro = f.Bairro,
+                Cep = FormatarCep(f.Cep),
+                IdCidade = f.IdCidade ?? 0,
+                Site = f.Site,
+                RgInscEst = f.RgInscEst,
+                CpfCnpj = FormatarDocumento(f.CpfCnpj, tipo),
+                IdCondicaoPagamento = f.IdCondicaoPagamento ?? 0,
+                Ativo = f.Ativo != false
+            };
+
+        // Só abre o formulário com os contatos carregados (salvar antes apagaria os contatos).
+        try
+        {
+            var contatos = await ContatosRepo.ListarAsync(CadastroContato.Fornecedores, f.IdFornecedor);
+
+            form.Emails = contatos?.Emails ?? [];
+            form.Telefones = contatos?.Telefones ?? [];
+
+            // Sem scripts/contatos.sql, ou cadastro gravado só nas colunas: usa o fone/email do cadastro.
+            if (form.Telefones.Count == 0 && !string.IsNullOrWhiteSpace(f.Fone))
+                form.Telefones.Add(new TelefoneContato { Fone = f.Fone, Principal = true });
+            if (form.Emails.Count == 0 && !string.IsNullOrWhiteSpace(f.Email))
+                form.Emails.Add(new EmailContato { Email = f.Email, Principal = true });
+
+            foreach (var tel in form.Telefones)
+                tel.Fone = FormatarFone(tel.Fone);
+
+            MarcarComoOriginal(ChaveForm());
+            mostrandoForm = true;
+        }
+        catch (Exception ex)
+        {
+            Logger.LogError(ex, "Falha ao carregar os contatos {Id}", form.IdFornecedor);
+            MostrarToast("Não foi possível carregar os e-mails e telefones.", false);
+        }
+    }
+
+    private string ChaveForm() =>
+        string.Join("|",
+            form.TipoPessoa, form.Fornecedor, form.NomeFantasia, form.Logradouro, form.Numero,
+            form.Complemento, form.Bairro, form.Cep, form.IdCidade, TextoContatos(),
+            form.Site, form.RgInscEst, form.CpfCnpj, form.IdCondicaoPagamento, form.Ativo);
+
+    private string TextoContatos() =>
+        string.Join(";", form.Telefones.Select(t => $"{t.Fone},{t.Tipo},{t.Contato},{t.Principal}")) + "/" +
+        string.Join(";", form.Emails.Select(e => $"{e.Email},{e.Tipo},{e.Contato},{e.Principal}"));
+
+    private void AoMudarTipo()
+    {
+        form.CpfCnpj = FormatarDocumento(form.CpfCnpj, form.TipoPessoa);
+    }
+
+    private void AlterarDocumento(string? valor) =>
+        form.CpfCnpj = FormatarDocumento(valor, form.TipoPessoa);
+
+    private void AlterarCep(string? valor) =>
+        form.Cep = FormatarCep(valor);
+
+    private void TentarFechar()
+    {
+        if (salvando) return;
+        FecharComConfirmacao(ChaveForm(), FecharModal);
+    }
+
+    private void FecharModal()
+    {
+        mostrandoForm = false;
+        consultaCidadesAberta = false;
+        consultaCondicoesAberta = false;
+    }
+
+    private async Task SalvarAsync()
+    {
+        if (SemPermissao(ModulosSistema.Fornecedores, form.IdFornecedor == 0 ? Acao.Incluir : Acao.Editar)) return;
+        if (salvando) return;
+
+        if (editForm?.EditContext is { } contexto && !contexto.Validate()) return;
+
+        if (!cidades.Any(c => c.IdCidade == form.IdCidade && c.Ativo == true))
+        {
+            MostrarToast("Selecione uma cidade ativa.", false);
+            return;
+        }
+
+        var documento = Digitos(form.CpfCnpj);
+
+        if (documento.Length > 0 &&
+            (todos?.Any(x => x.IdFornecedor != form.IdFornecedor && Digitos(x.CpfCnpj) == documento) ?? false))
+        {
+            MostrarToast($"Já existe um fornecedor cadastrado com esse {(form.EhPJ ? "CNPJ" : "CPF")}.", false);
+            return;
+        }
+
+        // Cópias: a preparação (só dígitos etc.) não mexe no que está na tela.
+        var emails = form.Emails.Select(e => e.Copia()).ToList();
+        var telefones = form.Telefones.Select(t => t.Copia()).ToList();
+        ContatosRepository.Preparar(emails, telefones);
+
+        if (ContatosRepository.Validar(emails, telefones,
+                contatosInstalado ? ContatosRepository.TamanhoEmail : ContatosRepository.TamanhoEmailSemScript) is { } erroContatos)
+        {
+            MostrarToast(erroContatos, false);
+            return;
+        }
+
+        salvando = true;
+
+        try
+        {
+            var cadastro = form.IdFornecedor == 0;
+
+            var f = new Fornecedores
+                {
+                    IdFornecedor = form.IdFornecedor,
+                    TipoPessoa = form.TipoPessoa,
+                    Fornecedor = (form.Fornecedor ?? "").Trim(),
+                    NomeFantasia = Nulo(form.NomeFantasia),
+                    Logradouro = Nulo(form.Logradouro),
+                    Numero = form.Numero,
+                    Complemento = Nulo(form.Complemento),
+                    Bairro = Nulo(form.Bairro),
+                    Cep = Nulo(Digitos(form.Cep)),
+                    IdCidade = form.IdCidade,
+                    Emails = emails,
+                    Telefones = telefones,
+                    Site = Nulo(form.Site),
+                    RgInscEst = Nulo(form.RgInscEst),
+                    CpfCnpj = Nulo(documento),
+                    IdCondicaoPagamento = form.IdCondicaoPagamento > 0 ? form.IdCondicaoPagamento : null,
+                    Ativo = form.Ativo
+                };
+
+            if (cadastro)
+                await FornecedoresRepo.InserirAsync(f);
+            else
+                await FornecedoresRepo.AtualizarAsync(f);
+
+            FecharModal();
+            if (cadastro && await CadastroConcluidoAsync(f.IdFornecedor)) return;
+
+            MostrarToast(
+                cadastro
+                    ? $"Fornecedor \"{f.Fornecedor}\" cadastrado com sucesso!"
+                    : $"Fornecedor \"{f.Fornecedor}\" atualizado com sucesso!",
+                true);
+
+            await CarregarAsync();
+        }
+        catch (PostgresException ex) when (ex.SqlState == "23505")
+        {
+            MostrarToast($"Já existe um fornecedor cadastrado com esses dados ({(form.EhPJ ? "CNPJ" : "CPF")} duplicado).", false);
+        }
+        catch (PostgresException ex) when (ex.SqlState == "22001")
+        {
+            MostrarToast("Um dos campos informados excede o limite de caracteres permitido.", false);
+        }
+        catch (PostgresException ex) when (ex.SqlState == "23503")
+        {
+            MostrarToast("A cidade ou condição de pagamento selecionada não existe mais no cadastro.", false);
+        }
+        catch (InvalidOperationException ex)
+        {
+            MostrarToast(ex.Message, false);
+        }
+        catch (Exception ex)
+        {
+            Logger.LogError(ex, "Falha ao salvar fornecedor");
+            MostrarToast("Não foi possível salvar o fornecedor. Verifique os dados e tente novamente.", false);
+        }
+        finally
+        {
+            salvando = false;
+        }
+    }
+
+    // ===== 2. Consulta de cidades (CidadeLookup) =====
+
+    private void AbrirConsultaCidades() => consultaCidadesAberta = true;
+
+    private void FecharConsultaCidades() => consultaCidadesAberta = false;
+
+    private void SelecionarCidade(Cidades c)
+    {
+        if (c is null) return;
+
+        if (!cidades.Any(x => x.IdCidade == c.IdCidade))
+            cidades.Add(c);
+
+        form.IdCidade = c.IdCidade;
+        editForm?.EditContext?.NotifyFieldChanged(
+            new FieldIdentifier(form, nameof(FormFornecedor.IdCidade)));
+
+        consultaCidadesAberta = false;
+    }
+
+    // ===== 3. Consulta de condições de pagamento (CondicaoPagamentoLookup) =====
+
+    private void AbrirConsultaCondicoes() => consultaCondicoesAberta = true;
+
+    private void FecharConsultaCondicoes() => consultaCondicoesAberta = false;
+
+    private void SelecionarCondicao(CondicaoPagamentos c)
+    {
+        if (c is null) return;
+
+        form.IdCondicaoPagamento = c.IdCondicaoPagamento;
+        consultaCondicoesAberta = false;
+    }
+
+    private void LimparCondicao()
+    {
+        form.IdCondicaoPagamento = 0;
+        consultaCondicoesAberta = false;
+    }
+
+    // ===== Confirmação de fechamento =====
+
+    // ===== Exclusão =====
+
+    private void AbrirConfirmacao(Fornecedores f) => confirmandoExclusao = f;
+
+    private void FecharConfirmacao()
+    {
+        if (excluindo) return;
+        confirmandoExclusao = null;
+    }
+
+    private async Task ExcluirAsync()
+    {
+        if (SemPermissao(ModulosSistema.Fornecedores, Acao.Deletar)) return;
+        if (confirmandoExclusao is null || excluindo) return;
+
+        var f = confirmandoExclusao;
+        excluindo = true;
+
+        try
+        {
+            await FornecedoresRepo.ExcluirAsync(f.IdFornecedor);
+
+            confirmandoExclusao = null;
+            MostrarToast($"Fornecedor \"{f.Fornecedor}\" excluído com sucesso!", true);
+
+            await CarregarAsync();
+        }
+        catch (PostgresException ex) when (ex.SqlState == "23503")
+        {
+            confirmandoExclusao = null;
+            MostrarToast($"O fornecedor \"{f.Fornecedor}\" está em uso e não pode ser excluído.", false);
+        }
+        catch (Exception ex)
+        {
+            Logger.LogError(ex, "Falha ao excluir fornecedor {Id}", f.IdFornecedor);
+            confirmandoExclusao = null;
+            MostrarToast("Não foi possível excluir o fornecedor. Tente novamente.", false);
+        }
+        finally
+        {
+            excluindo = false;
+        }
+    }
+
+    // ===== Modelo de formulário =====
+
+    private class FormFornecedor : IValidatableObject
+    {
+        public int IdFornecedor { get; set; }
+
+        public string TipoPessoa { get; set; } = "PJ";
+
+        public bool EhPJ => TipoPessoa != "PF";
+
+        [Required(ErrorMessage = "Informe o nome do fornecedor.")]
+        [StringLength(50, ErrorMessage = "O fornecedor aceita até 50 caracteres.")]
+        public string Fornecedor { get; set; } = "";
+
+        [StringLength(50, ErrorMessage = "O nome fantasia aceita até 50 caracteres.")]
+        public string? NomeFantasia { get; set; }
+
+        [StringLength(50, ErrorMessage = "O logradouro aceita até 50 caracteres.")]
+        public string? Logradouro { get; set; }
+
+        [Range(0, int.MaxValue, ErrorMessage = "Informe um número válido.")]
+        public int? Numero { get; set; }
+
+        [StringLength(25, ErrorMessage = "O complemento aceita até 25 caracteres.")]
+        public string? Complemento { get; set; }
+
+        [StringLength(25, ErrorMessage = "O bairro aceita até 25 caracteres.")]
+        public string? Bairro { get; set; }
+
+        public string? Cep { get; set; }
+
+        [Range(1, int.MaxValue, ErrorMessage = "Selecione uma cidade.")]
+        public int IdCidade { get; set; }
+
+
+        public List<EmailContato> Emails { get; set; } = [];
+
+        public List<TelefoneContato> Telefones { get; set; } = [];
+
+        [StringLength(50, ErrorMessage = "O site aceita até 50 caracteres.")]
+        public string? Site { get; set; }
+
+        [StringLength(14, ErrorMessage = "A inscrição estadual/RG aceita até 14 caracteres.")]
+        public string? RgInscEst { get; set; }
+
+        public string? CpfCnpj { get; set; }
+
+        public int IdCondicaoPagamento { get; set; }
+
+        public bool Ativo { get; set; } = true;
+
+        public IEnumerable<ValidationResult> Validate(ValidationContext validationContext)
+        {
+            var doc = Digitos(CpfCnpj);
+
+            if (doc.Length > 0)
+            {
+                if (EhPJ && !CnpjValido(doc))
+                    yield return new ValidationResult("CNPJ inválido.", [nameof(CpfCnpj)]);
+
+                if (!EhPJ && !CpfValido(doc))
+                    yield return new ValidationResult("CPF inválido.", [nameof(CpfCnpj)]);
+            }
+
+            var cep = Digitos(Cep);
+            if (cep.Length > 0 && cep.Length != 8)
+                yield return new ValidationResult("O CEP deve ter 8 dígitos.", [nameof(Cep)]);
+        }
+    }
+}
+

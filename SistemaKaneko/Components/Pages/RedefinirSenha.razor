@@ -1,0 +1,111 @@
+@page "/redefinirsenha"
+@attribute [AllowAnonymous]
+@layout SistemaKaneko.Components.Layout.LoginLayout
+@using System.ComponentModel.DataAnnotations
+@inject RecuperacaoSenhaRepository Recuperacao
+@inject NavigationManager Nav
+@inject ILogger<RedefinirSenha> Logger
+
+@* Link do e-mail de recuperação (UC406): /redefinirsenha?token=... Página estática, sem login. *@
+
+<PageTitle>Criar nova senha</PageTitle>
+
+<HeadContent>
+    @* O token está no endereço: não o envia como "Referer" para outros sites (CDN etc.). *@
+    <meta name="referrer" content="no-referrer" />
+</HeadContent>
+
+<div class="login-conteudo">
+    <h1 class="login-titulo">Criar nova senha</h1>
+
+    @if (situacao != SituacaoToken.Valido)
+    {
+        <div class="login-erro">@TokenRecuperacao.Mensagem(situacao)</div>
+        <div class="login-links">
+            <a href="/esqueceusenha">Solicitar novo link</a>
+        </div>
+    }
+    else
+    {
+        <EditForm Model="Input" FormName="redefinirsenha" method="post" OnValidSubmit="SalvarAsync" class="login-form">
+            <DataAnnotationsValidator />
+
+            @if (!string.IsNullOrEmpty(erro))
+            {
+                <div class="login-erro">@erro</div>
+            }
+
+            <div class="field">
+                <label for="nova">Nova senha</label>
+                <CampoSenha id="nova" @bind-Value="Input.NovaSenha" autocomplete="new-password" autofocus />
+                <ValidationMessage For="@(() => Input.NovaSenha)" />
+            </div>
+            <div class="field">
+                <label for="confirmacao">Confirmar nova senha</label>
+                <CampoSenha id="confirmacao" @bind-Value="Input.Confirmacao" autocomplete="new-password" />
+                <ValidationMessage For="@(() => Input.Confirmacao)" />
+            </div>
+            <button type="submit" class="btn-primary login-botao">Salvar nova senha</button>
+        </EditForm>
+    }
+
+    <div class="login-links">
+        <a href="/login">Voltar para o login</a>
+    </div>
+</div>
+
+@code {
+    [SupplyParameterFromQuery] private string? Token { get; set; }
+    [SupplyParameterFromForm] private RedefinirInput Input { get; set; } = new();
+
+    private SituacaoToken situacao = SituacaoToken.Invalido;
+    private string? erro;
+
+    protected override async Task OnInitializedAsync()
+    {
+        try
+        {
+            situacao = await Recuperacao.ValidarAsync(Token);
+        }
+        catch (Exception ex)
+        {
+            Logger.LogError(ex, "Falha ao validar o token de recuperação de senha.");
+            situacao = SituacaoToken.Invalido;
+        }
+    }
+
+    private async Task SalvarAsync()
+    {
+        try
+        {
+            await Recuperacao.RedefinirAsync(Token, Input.NovaSenha);
+        }
+        catch (InvalidOperationException ex)
+        {
+            erro = ex.Message;
+            // Se o problema foi o token (usado/expirado nesse meio-tempo), a tela troca para o aviso.
+            situacao = await Recuperacao.ValidarAsync(Token);
+            return;
+        }
+        catch (Exception ex)
+        {
+            Logger.LogError(ex, "Falha ao redefinir a senha pelo link de recuperação.");
+            erro = "Não foi possível alterar a senha. Tente novamente.";
+            return;
+        }
+
+        Nav.NavigateTo("/login?redefinida=1");
+    }
+
+    private class RedefinirInput
+    {
+        [Required(ErrorMessage = "Informe a nova senha.")]
+        [StringLength(UsuariosRepository.SenhaMaximo, MinimumLength = UsuariosRepository.SenhaMinimo,
+            ErrorMessage = "A nova senha deve ter entre 6 e 72 caracteres.")]
+        public string NovaSenha { get; set; } = "";
+
+        [Required(ErrorMessage = "Confirme a nova senha.")]
+        [Compare(nameof(NovaSenha), ErrorMessage = "A confirmação não confere com a nova senha.")]
+        public string Confirmacao { get; set; } = "";
+    }
+}

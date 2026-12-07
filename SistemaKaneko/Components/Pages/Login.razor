@@ -1,0 +1,104 @@
+﻿@page "/login"
+@attribute [AllowAnonymous]
+@layout SistemaKaneko.Components.Layout.LoginLayout
+@using System.ComponentModel.DataAnnotations
+@using System.Security.Claims
+@using Microsoft.AspNetCore.Authentication
+@using Microsoft.AspNetCore.Authentication.Cookies
+@inject UsuariosRepository Usuarios
+@inject NavigationManager Nav
+@inject ILogger<Login> Logger
+
+<PageTitle>Entrar</PageTitle>
+
+<div class="login-conteudo">
+    <h1 class="login-titulo">Entrar</h1>
+
+    <EditForm Model="Input" FormName="login" method="post" OnValidSubmit="EntrarAsync" class="login-form">
+        <DataAnnotationsValidator />
+
+        @if (!string.IsNullOrEmpty(erro))
+        {
+            <div class="login-erro">@erro</div>
+        }
+        else if (Redefinida == 1)
+        {
+            <div class="login-aviso">Senha alterada com sucesso! Entre com a nova senha.</div>
+        }
+
+        <div class="field">
+            <label for="usuario">Usuário</label>
+            <InputText id="usuario" class="form-input" @bind-Value="Input.Usuario" autocomplete="username" autofocus />
+            <ValidationMessage For="@(() => Input.Usuario)" />
+        </div>
+        <div class="field">
+            <label for="senha">Senha</label>
+            <CampoSenha id="senha" @bind-Value="Input.Senha" autocomplete="current-password" />
+            <ValidationMessage For="@(() => Input.Senha)" />
+        </div>
+        <button type="submit" class="btn-primary login-botao">Entrar</button>
+    </EditForm>
+
+    <div class="login-links">
+        <a href="/esqueceusenha">Esqueceu a senha?</a>
+    </div>
+</div>
+
+@code {
+    [CascadingParameter] private HttpContext HttpContext { get; set; } = default!;
+    [SupplyParameterFromQuery] private string? ReturnUrl { get; set; }
+    [SupplyParameterFromQuery] private int? Redefinida { get; set; }
+    [SupplyParameterFromForm] private LoginInput Input { get; set; } = new();
+
+    private string? erro;
+
+    private async Task EntrarAsync()
+    {
+        SistemaKaneko.Models.Usuarios? u;
+        try
+        {
+            u = await Usuarios.AutenticarAsync(Input.Usuario.Trim(), Input.Senha);
+        }
+        catch (Exception ex)
+        {
+            Logger.LogError(ex, "Falha ao autenticar o usuário {Usuario}", Input.Usuario);
+            erro = Banco.MensagemSemBanco;
+            return;
+        }
+
+        if (u is null)
+        {
+            erro = "Usuário ou senha inválidos.";
+            return;
+        }
+
+        var claims = new List<Claim>
+        {
+            new(ClaimTypes.NameIdentifier, u.IdUsuario.ToString()),
+            new(ClaimTypes.Name, u.Usuario)
+        };
+        var identidade = new ClaimsIdentity(claims, CookieAuthenticationDefaults.AuthenticationScheme);
+
+        await HttpContext.SignInAsync(
+            CookieAuthenticationDefaults.AuthenticationScheme,
+            new ClaimsPrincipal(identidade));
+
+        // Só aceita retorno para dentro do próprio sistema (evita open redirect).
+        var destino = !string.IsNullOrEmpty(ReturnUrl)
+                      && ReturnUrl.StartsWith('/')
+                      && !ReturnUrl.StartsWith("//")
+                      && !ReturnUrl.StartsWith("/\\")
+            ? ReturnUrl : "/";
+
+        Nav.NavigateTo(destino, forceLoad: true);
+    }
+
+    private class LoginInput
+    {
+        [Required(ErrorMessage = "Informe o usuário.")]
+        public string Usuario { get; set; } = "";
+
+        [Required(ErrorMessage = "Informe a senha.")]
+        public string Senha { get; set; } = "";
+    }
+}

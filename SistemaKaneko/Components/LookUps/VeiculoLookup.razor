@@ -1,0 +1,201 @@
+﻿@inherits LookupBase
+@using SistemaKaneko.Models
+@using SistemaKaneko.Data
+@using SistemaKaneko.Components.Pages.Parceiros
+@using SistemaKaneko.Components
+@using SistemaKaneko.Components.LookUps
+@inject VeiculosRepository VeiculosRepo
+@inject MarcasRepository MarcasRepo
+@inject EstadosRepository EstadosRepo
+@inject ILogger<VeiculoLookup> Logger
+
+<ModalKeys OnEscape="Fechar" />
+<ModalShell Title="Consulta de Veículos"
+            OverlayClass="overlay-top"
+            ModalClass="modal-wide"
+            OnRequestClose="Fechar">
+    <HeaderContent>
+        <span class="modal-subtitle">@Subtitulo</span>
+    </HeaderContent>
+    <ChildContent>
+        <div class="table-toolbar">
+            <SearchBox @bind-Value="pesquisa" Placeholder="Pesquisar modelo, placa, marca, estado ou ANTT..." />
+            <span class="result-count">@Filtrados.Count registro(s)</span>
+            @if (OnClear.HasDelegate)
+            {
+                <button type="button" class="btn-secondary btn-small" @onclick="Limpar">Limpar seleção</button>
+            }
+            @if (PermitirCadastro && Pode(ModulosSistema.Veiculos, Acao.Incluir))
+            {
+                <button type="button" class="btn-primary btn-small" @onclick="AbrirCadastro">+ Novo veículo</button>
+            }
+        </div>
+
+        <div class="table-scroll" style="max-height: 380px;">
+            @if (carregando)
+            {
+                <div class="loading">Carregando veículos...</div>
+            }
+            else if (Filtrados.Count == 0)
+            {
+                <EmptyState Title="Nenhum veículo encontrado"
+                            Description="Altere sua pesquisa ou cadastre um novo veículo."
+                            Compact="true" />
+            }
+            else
+            {
+                <table class="data-table">
+                    <thead>
+                        <tr>
+                            <th class="text-right">Cód.</th>
+                            <th>Modelo</th>
+                            <th>Marca</th>
+                            <th>Placa</th>
+                            <th>Placa Mercosul</th>
+                            <th>UF</th>
+                            <th>ANTT</th>
+                            <th>Situação</th>
+                            <th class="text-center">Ação</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        @foreach (var veiculo in Filtrados)
+                        {
+                            var marca = MarcaDe(veiculo);
+                            var estado = EstadoDe(veiculo);
+
+                            <tr @key="veiculo.IdVeiculo">
+                                <td class="text-right mono">@veiculo.IdVeiculo</td>
+                                <td class="cell-name">@(veiculo.Modelo ?? "—")</td>
+                                <td>@(marca?.Marca ?? "—")</td>
+                                <td>@(veiculo.PlacaVeiculo ?? "—")</td>
+                                <td class="mono">@(veiculo.PlacaMercoSul ?? "—")</td>
+                                <td>@(estado?.Uf ?? "—")</td>
+                                <td>@(veiculo.CodANTT ?? "—")</td>
+                                <td><StatusBadge Ativo="@veiculo.Ativo" /></td>
+                                <td class="text-center">
+                                    <button type="button"
+                                            class="btn-action btn-select"
+                                            disabled="@(veiculo.Ativo != true)"
+                                            @onclick="() => Selecionar(veiculo)">
+                                        Selecionar
+                                    </button>
+                                </td>
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+            }
+        </div>
+    </ChildContent>
+    <FooterContent>
+        <button type="button" class="btn-secondary" @onclick="Fechar">Fechar</button>
+    </FooterContent>
+</ModalShell>
+
+@if (cadastrando)
+{
+    <CadastroEmbutido>
+        <VeiculosPagina Embutido="true" OnCadastrado="CadastradoAsync" OnFechado="() => cadastrando = false" />
+    </CadastroEmbutido>
+}
+
+<ToastMessage Message="@MensagemToast"
+              IsError="@(!ToastSucesso)"
+              OnClose="FecharToast" />
+
+@code {
+    [Parameter] public EventCallback<Veiculos> OnSelect { get; set; }
+    [Parameter] public EventCallback OnClose { get; set; }
+
+    // Se informado, exibe o botão "Limpar seleção" (para campos opcionais).
+    [Parameter] public EventCallback OnClear { get; set; }
+    [Parameter] public bool PermitirCadastro { get; set; } = true;
+    [Parameter] public string Subtitulo { get; set; } = "Selecione o veículo";
+
+    private List<Veiculos> todos = [];
+    private List<Marcas> marcas = [];
+    private List<Estados> estados = [];
+
+    private string pesquisa = "";
+
+    private bool carregando = true;
+    private bool cadastrando;
+
+    private List<Veiculos> Filtrados
+    {
+        get
+        {
+            var termo = pesquisa.Trim();
+
+            return todos
+                .Where(v =>
+                {
+                    var marca = MarcaDe(v);
+                    var estado = EstadoDe(v);
+
+                    return termo.Length == 0 ||
+                           $"{v.IdVeiculo} {v.Modelo} {v.PlacaVeiculo} {v.PlacaMercoSul} {v.CodANTT} {marca?.Marca} {estado?.Estado} {estado?.Uf}"
+                               .Contains(termo, StringComparison.OrdinalIgnoreCase);
+                })
+                .ToList();
+        }
+    }
+
+    private Marcas? MarcaDe(Veiculos veiculo) =>
+        veiculo.Marca ?? marcas.FirstOrDefault(m => m.IdMarca == veiculo.IdMarca);
+
+    private Estados? EstadoDe(Veiculos veiculo) =>
+        veiculo.Estado ?? estados.FirstOrDefault(e => e.IdEstado == veiculo.IdEstado);
+
+    protected override async Task OnInitializedAsync()
+    {
+        await CarregarAsync();
+    }
+
+    private async Task CarregarAsync()
+    {
+        carregando = true;
+
+        try
+        {
+            todos = (await VeiculosRepo.ListarAsync()).ToList();
+            marcas = (await MarcasRepo.ListarAsync()).ToList();
+            estados = (await EstadosRepo.ListarAsync()).ToList();
+        }
+        catch (Exception ex)
+        {
+            Logger.LogError(ex, "Falha ao listar veículos para consulta");
+            todos = [];
+            marcas = [];
+            estados = [];
+            MostrarToast("Não foi possível carregar os veículos.", false);
+        }
+        finally
+        {
+            carregando = false;
+        }
+    }
+
+    private Task Fechar() => OnClose.InvokeAsync();
+
+    private Task Limpar() => OnClear.InvokeAsync();
+
+    private Task Selecionar(Veiculos veiculo) => OnSelect.InvokeAsync(veiculo);
+
+    // ===== "+ Novo": cadastro completo (VeiculosPagina embutida) =====
+
+    private void AbrirCadastro()
+    {
+        if (SemPermissao(ModulosSistema.Veiculos, Acao.Incluir)) return;
+        cadastrando = true;
+    }
+
+    private async Task CadastradoAsync(int id)
+    {
+        cadastrando = false;
+        await CarregarAsync();
+        var novo = todos.FirstOrDefault(x => x.IdVeiculo == id);
+        await SelecionarCadastradoAsync(novo, novo?.Ativo, OnSelect);
+    }
+}

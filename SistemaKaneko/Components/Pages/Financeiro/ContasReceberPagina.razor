@@ -1,0 +1,391 @@
+﻿
+@page "/contasreceber"
+@attribute [Modulo(ModulosSistema.ContasReceber)]
+@attribute [Microsoft.AspNetCore.Authorization.Authorize]
+@inherits PaginaBase
+@using System.Globalization
+@using SistemaKaneko.Models
+@using SistemaKaneko.Data
+@using SistemaKaneko.Components
+@inject ContasReceberRepository ContasReceberRepo
+@inject FormasPagamentoRepository FormasRepo
+@inject ILogger<ContasReceberPagina> Logger
+
+<PageTitle>Contas a Receber</PageTitle>
+
+<div class="page-container">
+    <PageHeader Title="Contas a Receber"
+                Label="FINANCEIRO"
+                Description="Controle de contas e recebimentos">
+    </PageHeader>
+
+    <TabelaCadastro Itens="@Filtrados"
+                    @bind-Filtro="filtro"
+                    Placeholder="Pesquisar nota, cliente, parcela ou situação..."
+                    Carregando="@carregando"
+                    TextoCarregando="Carregando contas a receber..."
+                    TituloVazio="Nenhuma conta a receber encontrada"
+                    DescricaoVazio="As contas são geradas ao confirmar uma nota de saída ou altere sua pesquisa.">
+        <Cabecalho>
+            <tr>
+                <th>Nota</th>
+                <th>Cliente</th>
+                <th class="text-right">Parcela</th>
+                <th class="text-right">Valor</th>
+                <th>Vencimento</th>
+                <th>Situação</th>
+                <th class="text-right">Ações</th>
+            </tr>
+        </Cabecalho>
+        <Linha Context="conta">
+            <tr @key="ChaveDe(conta)">
+                <td class="mono">@conta.NotaNumero/@conta.NotaModelo-@conta.NotaSerie</td>
+                <td class="cell-name">@(conta.Cliente?.Cliente ?? $"Cliente #{conta.IdCliente}")</td>
+                <td class="text-right mono">@conta.NumeroParcela/@conta.TotalParcelas</td>
+                <td class="text-right mono">@conta.ValorTotal.ToString("C2", Br)</td>
+                <td class="mono">@conta.DataVencimento.ToString("dd/MM/yyyy", Br)</td>
+                <td>
+                    <span class="status-badge @ClasseSituacao(SituacaoDe(conta))">
+                        @RotuloSituacao(SituacaoDe(conta))
+                    </span>
+                </td>
+                <td class="text-right">
+                    @if (EhPendente(conta) && Pode(ModulosSistema.ContasReceber, Acao.Editar))
+                    {
+                        <button type="button" class="btn-primary btn-small" @onclick="() => AbrirRecebimento(conta)">
+                            Receber
+                        </button>
+                    }
+                    else if (EhRecebida(conta))
+                    {
+                        <span class="text-muted">Recebido em @(conta.DataRecebimento?.ToString("dd/MM/yyyy", Br) ?? "—")</span>
+                    }
+                    else
+                    {
+                        <span class="text-muted">—</span>
+                    }
+                </td>
+            </tr>
+        </Linha>
+        <Rodape>
+            <span>Total de contas: <strong>@(todas?.Count ?? 0)</strong></span>
+            <span>Em aberto: <strong>@TotalPendente.ToString("C2", Br)</strong></span>
+        </Rodape>
+    </TabelaCadastro>
+</div>
+
+@if (contaRecebimento is not null)
+{
+    <ModalKeys OnEscape="FecharRecebimento" OnEnter="ConfirmarRecebimentoAsync" />
+
+    <ModalShell Title="Registrar Recebimento"
+                ModalClass="modal-wide"
+                OnRequestClose="FecharRecebimento">
+        <ChildContent>
+            <div class="form-stack">
+                <div class="form-section">
+                    <div class="form-grid" style="--cols: minmax(180px, 1.5fr) minmax(100px, 1fr) minmax(100px, 1fr)">
+                        <div class="field">
+                            <label>Cliente</label>
+                            <input class="form-input readonly-field"
+                                   value="@(contaRecebimento.Cliente?.Cliente ?? $"Cliente #{contaRecebimento.IdCliente}")"
+                                   readonly />
+                        </div>
+                        <div class="field">
+                            <label>Nota</label>
+                            <input class="form-input readonly-field"
+                                   value="@($"{contaRecebimento.NotaNumero}/{contaRecebimento.NotaModelo}-{contaRecebimento.NotaSerie}")"
+                                   readonly />
+                        </div>
+                        <div class="field">
+                            <label>Parcela</label>
+                            <input class="form-input readonly-field"
+                                   value="@($"{contaRecebimento.NumeroParcela}/{contaRecebimento.TotalParcelas}")"
+                                   readonly />
+                        </div>
+                    </div>
+
+                    <div class="form-grid" style="--cols: repeat(2, minmax(160px, 1fr))">
+                        <div class="field">
+                            <label>Valor original</label>
+                            <input class="form-input readonly-field"
+                                   value="@contaRecebimento.ValorOriginal.ToString("C2", Br)"
+                                   readonly />
+                        </div>
+                        <div class="field">
+                            <label>Vencimento</label>
+                            <input class="form-input readonly-field"
+                                   value="@contaRecebimento.DataVencimento.ToString("dd/MM/yyyy", Br)"
+                                   readonly />
+                        </div>
+                    </div>
+
+                    <div class="form-grid" style="--cols: repeat(2, minmax(160px, 1fr))">
+                        <div class="field">
+                            <label>Data do recebimento <span>*</span></label>
+                            <DatePicker Value="@recebimento.DataRecebimento"
+                                        MaxDate="@DateTime.Today"
+                                        MinDate="@contaRecebimento.DataEmissao"
+                                        CssClass="form-input"
+                                        Disabled="true" />
+                        </div>
+                        <div class="field">
+                            <label>Forma de pagamento</label>
+                            <select class="form-input" @bind="recebimento.IdFormaPagamento" disabled>
+                                <option value="">Selecione...</option>
+                                @foreach (var forma in formasPagamento)
+                                {
+                                    <option value="@forma.IdFormaPagamento">@forma.FormaPagamento</option>
+                                }
+                            </select>
+                        </div>
+                    </div>
+
+                    <div class="form-grid" style="--cols: repeat(3, minmax(120px, 1fr))">
+                        <div class="field">
+                            <label>Desconto (R$)</label>
+                            <InputNumero TValue="decimal" class="form-input" @bind-Value="recebimento.ValorDesconto" disabled />
+                        </div>
+                        <div class="field">
+                            <label>Juros (R$)</label>
+                            <InputNumero TValue="decimal" class="form-input" @bind-Value="recebimento.ValorJuros" disabled />
+                        </div>
+                        <div class="field">
+                            <label>Multa (R$)</label>
+                            <InputNumero TValue="decimal" class="form-input" @bind-Value="recebimento.ValorMulta" disabled />
+                        </div>
+                    </div>
+
+                    <div class="payment-summary">
+                        <div>
+                            <span>Valor calculado</span>
+                            <strong>@ValorCalculado.ToString("C2", Br)</strong>
+                        </div>
+                        <p>Valor original − desconto + juros + multa.</p>
+                    </div>
+
+                    @if (contaRecebimento.PercentualDesconto > 0 || contaRecebimento.PercentualJuros > 0 || contaRecebimento.PercentualMulta > 0)
+                    {
+                        <div class="form-hint">
+                            Regras da condição: desconto @contaRecebimento.PercentualDesconto.ToString("N2", Br)% ·
+                            juros @contaRecebimento.PercentualJuros.ToString("N2", Br)% ·
+                            multa @contaRecebimento.PercentualMulta.ToString("N2", Br)%.
+                        </div>
+                    }
+                </div>
+            </div>
+        </ChildContent>
+        <FooterContent>
+            <button type="button" class="btn-secondary" @onclick="FecharRecebimento" disabled="@salvando">Cancelar</button>
+            <button type="button" class="btn-primary" @onclick="ConfirmarRecebimentoAsync" disabled="@salvando">
+                @(salvando ? "Registrando..." : "Confirmar recebimento")
+            </button>
+        </FooterContent>
+    </ModalShell>
+}
+
+<ToastMessage Message="@MensagemToast"
+              IsError="@(!ToastSucesso)"
+              OnClose="FecharToast" />
+
+@code {
+    private static readonly CultureInfo Br = CultureInfo.GetCultureInfo("pt-BR");
+
+    private List<ContasReceber>? todas;
+    private List<FormasPagamento> formasPagamento = [];
+    private string filtro = "";
+    private bool carregando = true;
+    private bool salvando;
+    private ContasReceber? contaRecebimento;
+    private FormRecebimento recebimento = new();
+
+    private List<ContasReceber> Filtrados
+    {
+        get
+        {
+            if (todas is null) return [];
+
+            var termo = filtro.Trim();
+            if (termo.Length == 0) return todas;
+
+            return todas.Where(conta =>
+                ($"{conta.NotaNumero} {conta.NotaModelo} {conta.NotaSerie} {conta.IdCliente} " +
+                 $"{conta.Cliente?.Cliente} {conta.NumeroParcela} {conta.TotalParcelas} {RotuloSituacao(SituacaoDe(conta))}")
+                .Contains(termo, StringComparison.OrdinalIgnoreCase)).ToList();
+        }
+    }
+
+    private decimal TotalPendente => (todas ?? []).Where(EhPendente).Sum(c => c.ValorTotal);
+
+    private decimal ValorCalculado => contaRecebimento is null
+        ? 0
+        : Math.Round(contaRecebimento.ValorOriginal - recebimento.ValorDesconto + recebimento.ValorJuros + recebimento.ValorMulta, 2, MidpointRounding.AwayFromZero);
+
+    protected override async Task OnInitializedAsync()
+    {
+        await CarregarAsync();
+        await CarregarFormasPagamentoAsync();
+    }
+
+    private async Task CarregarAsync()
+    {
+        carregando = true;
+
+        try
+        {
+            todas = await ContasReceberRepo.GetAllAsync();
+        }
+        catch (Exception ex)
+        {
+            Logger.LogError(ex, "Falha ao listar contas a receber");
+            todas ??= [];
+            MostrarToast("Não foi possível carregar as contas a receber.", false);
+        }
+        finally
+        {
+            carregando = false;
+        }
+    }
+
+    private async Task CarregarFormasPagamentoAsync()
+    {
+        try
+        {
+            formasPagamento = (await FormasRepo.ListarAsync())
+                .Where(forma => forma.Ativo == true)
+                .OrderBy(forma => forma.FormaPagamento)
+                .ToList();
+        }
+        catch (Exception ex)
+        {
+            Logger.LogError(ex, "Falha ao carregar formas de pagamento");
+            MostrarToast("Não foi possível carregar as formas de pagamento.", false);
+        }
+    }
+
+    private void AbrirRecebimento(ContasReceber conta)
+    {
+        if (SemPermissao(ModulosSistema.ContasReceber, Acao.Editar)) return;
+        if (!EhPendente(conta))
+        {
+            MostrarToast("Esta conta não está pendente.", false);
+            return;
+        }
+
+        contaRecebimento = conta;
+        recebimento = new FormRecebimento
+        {
+            DataRecebimento = DateTime.Today,
+            IdFormaPagamento = conta.IdFormaPagamento?.ToString() ?? "",
+            ValorDesconto = 0,
+            ValorJuros = 0,
+            ValorMulta = 0
+        };
+    }
+
+    private void FecharRecebimento()
+    {
+        if (salvando) return;
+        contaRecebimento = null;
+    }
+
+    private async Task ConfirmarRecebimentoAsync()
+    {
+        if (SemPermissao(ModulosSistema.ContasReceber, Acao.Editar)) return;
+        if (contaRecebimento is null || salvando) return;
+
+        if (recebimento.DataRecebimento is not DateTime dataRecebimento)
+        {
+            MostrarToast("Informe uma data de recebimento válida.", false);
+            return;
+        }
+
+        if (recebimento.ValorDesconto < 0 || recebimento.ValorJuros < 0 || recebimento.ValorMulta < 0)
+        {
+            MostrarToast("Desconto, juros e multa não podem ser negativos.", false);
+            return;
+        }
+
+        if (ValorCalculado <= 0)
+        {
+            MostrarToast("O valor final do recebimento deve ser maior que zero.", false);
+            return;
+        }
+
+        int? idForma = int.TryParse(recebimento.IdFormaPagamento, out var id) ? id : null;
+        salvando = true;
+
+        try
+        {
+            await ContasReceberRepo.ReceberAsync(
+                contaRecebimento.NotaNumero,
+                contaRecebimento.NotaModelo,
+                contaRecebimento.NotaSerie,
+                contaRecebimento.IdCliente,
+                contaRecebimento.NumeroParcela,
+                dataRecebimento.Date,
+                idForma,
+                recebimento.ValorDesconto,
+                recebimento.ValorJuros,
+                recebimento.ValorMulta);
+
+            contaRecebimento = null;
+            MostrarToast("Recebimento registrado com sucesso!", true);
+            await CarregarAsync();
+        }
+        catch (InvalidOperationException ex)
+        {
+            MostrarToast(ex.Message, false);
+        }
+        catch (Exception ex)
+        {
+            Logger.LogError(ex, "Falha ao registrar recebimento da nota {Numero}", contaRecebimento.NotaNumero);
+            MostrarToast("Não foi possível registrar o recebimento.", false);
+        }
+        finally
+        {
+            salvando = false;
+        }
+    }
+
+    private static string ChaveDe(ContasReceber conta) =>
+        $"{conta.NotaNumero}|{conta.NotaModelo}|{conta.NotaSerie}|{conta.IdCliente}|{conta.NumeroParcela}";
+
+    private static bool EhPendente(ContasReceber conta) =>
+        string.Equals(conta.Situacao, "PENDENTE", StringComparison.OrdinalIgnoreCase);
+
+    // "Vencida" não é gravada: é a pendente com vencimento já passado (igual às avulsas).
+    private static string? SituacaoDe(ContasReceber conta) =>
+        EhPendente(conta) && conta.DataVencimento.Date < DateTime.Today ? "VENCIDA" : conta.Situacao;
+
+    private static bool EhRecebida(ContasReceber conta) =>
+        string.Equals(conta.Situacao, "RECEBIDO", StringComparison.OrdinalIgnoreCase);
+
+    private static string RotuloSituacao(string? situacao) => situacao?.ToUpperInvariant() switch
+    {
+        "PENDENTE" => "Pendente",
+        "RECEBIDO" => "Recebida",
+        "PARCIAL" => "Parcial",
+        "VENCIDA" => "Vencida",
+        "CANCELADA" => "Cancelada",
+        _ => situacao ?? "—"
+    };
+
+    private static string ClasseSituacao(string? situacao) => situacao?.ToUpperInvariant() switch
+    {
+        "RECEBIDO" => "status-active",
+        "CANCELADA" => "status-inactive",
+        "VENCIDA" => "status-danger",
+        "PARCIAL" => "status-warning",
+        _ => "status-pending"
+    };
+
+    private sealed class FormRecebimento
+    {
+        public DateTime? DataRecebimento { get; set; } = DateTime.Today;
+        public string IdFormaPagamento { get; set; } = "";
+        public decimal ValorDesconto { get; set; }
+        public decimal ValorJuros { get; set; }
+        public decimal ValorMulta { get; set; }
+    }
+}

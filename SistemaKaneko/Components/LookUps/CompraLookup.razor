@@ -1,0 +1,108 @@
+﻿@inherits LookupBase
+@using System.Globalization
+@using SistemaKaneko.Models
+@using SistemaKaneko.Data
+@inject CompraRepository ComprasRepo
+@inject ILogger<CompraLookup> Logger
+
+<LookupModal Titulo="Consulta de Pedidos de Compra"
+             Subtitulo="@Subtitulo"
+             OnFechar="Fechar"
+             @bind-Pesquisa="pesquisa"
+             Placeholder="Pesquisar número, fornecedor ou situação"
+             Itens="@Filtrados"
+             Carregando="@carregando"
+             TextoCarregando="Carregando pedidos de compra..."
+             TituloVazio="Nenhum pedido de compra encontrado">
+    <Cabecalho>
+        <tr>
+            <th class="text-right">Número</th>
+            <th>Fornecedor</th>
+            <th>Data compra</th>
+            <th>Previsão entrega</th>
+            <th class="text-right">Valor total</th>
+            <th>Situação</th>
+            <th></th>
+        </tr>
+    </Cabecalho>
+    <Linha Context="c">
+        <tr @key="c.NumeroCompra">
+            <td class="text-right mono">@c.NumeroCompra</td>
+            <td class="cell-name">@NomeFornecedor(c)</td>
+            <td>@c.DataCompra.ToString("dd/MM/yyyy", Br)</td>
+            <td>@(c.DataPrevisaoEntrega?.ToString("dd/MM/yyyy", Br) ?? "—")</td>
+            <td class="text-right mono">@c.ValorTotal.ToString("C2", Br)</td>
+            <td>@c.Situacao</td>
+            <td class="text-right">
+                <button type="button" class="btn-action btn-select"
+                        @onclick="() => Selecionar(c)">
+                    Selecionar
+                </button>
+            </td>
+        </tr>
+    </Linha>
+</LookupModal>
+
+<ToastMessage Message="@MensagemToast" IsError="@(!ToastSucesso)" OnClose="FecharToast" />
+
+@code {
+    [Parameter] public EventCallback<Compras> OnSelect { get; set; }
+    [Parameter] public EventCallback OnClose { get; set; }
+
+    // Quando maior que zero, lista apenas os pedidos desse fornecedor.
+    [Parameter] public int IdFornecedor { get; set; }
+
+    // Situações exibidas. Nulo ou vazio lista todas.
+    [Parameter] public string[]? Situacoes { get; set; } = ["PENDENTE", "ABERTA", "PARCIAL"];
+
+    [Parameter] public string Subtitulo { get; set; } = "Selecione o pedido de compra";
+
+    private List<Compras> compras = [];
+    private string pesquisa = "";
+    private bool carregando = true;
+
+    private List<Compras> Filtrados
+    {
+        get
+        {
+            var f = (pesquisa ?? "").Trim();
+
+            return compras
+                .Where(c => IdFornecedor <= 0 || c.IdFornecedor == IdFornecedor)
+                .Where(c => Situacoes is null or { Length: 0 } ||
+                            Situacoes.Contains(c.Situacao, StringComparer.OrdinalIgnoreCase))
+                .Where(c => f.Length == 0 ||
+                            $"{c.NumeroCompra} {NomeFornecedor(c)} {c.Situacao} {c.DataCompra.ToString("dd/MM/yyyy", Br)}"
+                                .Contains(f, StringComparison.OrdinalIgnoreCase))
+                .OrderByDescending(c => c.NumeroCompra)
+                .ToList();
+        }
+    }
+
+    private static string NomeFornecedor(Compras c) =>
+        c.Fornecedor?.Fornecedor is { Length: > 0 } nome ? nome : $"#{c.IdFornecedor}";
+
+    protected override async Task OnInitializedAsync()
+    {
+        try
+        {
+            compras = IdFornecedor > 0
+                ? (await ComprasRepo.ListarPendentesAsync(IdFornecedor))?.ToList() ?? []
+                : (await ComprasRepo.ListarAsync())?.ToList() ?? [];
+        }
+        catch (Exception ex)
+        {
+            Logger.LogError(ex, "Falha ao listar pedidos de compra");
+            compras = [];
+            MostrarToast("Não foi possível carregar os pedidos de compra.", false);
+        }
+        finally
+        {
+            carregando = false;
+        }
+    }
+
+    private Task Fechar() => OnClose.InvokeAsync();
+
+    private Task Selecionar(Compras c) => OnSelect.InvokeAsync(c);
+}

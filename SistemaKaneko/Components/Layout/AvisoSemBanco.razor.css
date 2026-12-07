@@ -1,0 +1,9 @@
+.aviso-sem-banco {
+    margin-bottom: 16px;
+    padding: 10px 14px;
+    border: 1px solid #f3c7c2;
+    border-radius: var(--k-raio);
+    background: #fdf2f1;
+    color: var(--k-perigo);
+    font: 500 14px var(--k-fonte);
+}

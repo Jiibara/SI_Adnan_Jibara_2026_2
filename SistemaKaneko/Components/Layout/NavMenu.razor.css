@@ -1,0 +1,97 @@
+.marca {
+    display: flex;
+    align-items: center;
+    height: 52px;
+    padding: 0 18px;
+    border-bottom: 1px solid rgba(255, 255, 255, .08);
+}
+
+.marca-nome {
+    color: #fff;
+    font-size: 16px;
+    font-weight: 600;
+    letter-spacing: .03em;
+    text-decoration: none;
+}
+
+    .marca-nome:hover {
+        color: #fff;
+    }
+
+/* Botão do menu em telas estreitas (some no desktop). */
+.navbar-toggler {
+    appearance: none;
+    cursor: pointer;
+    width: 2.75rem;
+    height: 2.25rem;
+    position: absolute;
+    top: 0.5rem;
+    right: 1rem;
+    border: 1px solid rgba(255, 255, 255, 0.15);
+    border-radius: 6px;
+    background: url("data:image/svg+xml,%3csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 30 30'%3e%3cpath stroke='rgba%28255, 255, 255, 0.7%29' stroke-linecap='round' stroke-miterlimit='10' stroke-width='2' d='M4 7h22M4 15h22M4 23h22'/%3e%3c/svg%3e") no-repeat center/1.5rem transparent;
+}
+
+    .navbar-toggler:checked {
+        background-color: rgba(255, 255, 255, 0.15);
+    }
+
+.nav-scrollable {
+    display: none;
+}
+
+.navbar-toggler:checked ~ .nav-scrollable {
+    display: block;
+}
+
+.secao {
+    padding: 8px 0 6px;
+}
+
+    .secao + .secao {
+        border-top: 1px solid rgba(255, 255, 255, .06);
+    }
+
+.secao-titulo {
+    padding: 6px 18px 4px;
+    color: #8d99a6;
+    font-size: 12px;
+    font-weight: 600;
+}
+
+.nav-item ::deep .nav-link {
+    display: block;
+    padding: 6px 18px 6px 15px;
+    border-left: 3px solid transparent;
+    color: #cfd6de;
+    font-size: 14px;
+    line-height: 20px;
+    text-decoration: none;
+}
+
+    .nav-item ::deep .nav-link:hover {
+        background-color: rgba(255, 255, 255, .06);
+        color: #fff;
+    }
+
+.nav-item ::deep a.active {
+    background-color: rgba(255, 255, 255, .1);
+    border-left-color: #7ea6dc;
+    color: #fff;
+    font-weight: 500;
+}
+
+@media (min-width: 641px) {
+    .navbar-toggler {
+        display: none;
+    }
+
+    .nav-scrollable {
+        /* No desktop o menu fica sempre aberto e rola se for maior que a tela. */
+        display: block;
+        height: calc(100vh - 52px);
+        overflow-y: auto;
+        scrollbar-width: thin;
+        scrollbar-color: rgba(255, 255, 255, .2) transparent;
+    }
+}

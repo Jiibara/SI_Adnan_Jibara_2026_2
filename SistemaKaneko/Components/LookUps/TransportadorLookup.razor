@@ -1,0 +1,172 @@
+﻿@inherits LookupBase
+@using System.Text
+@using SistemaKaneko.Models
+@using SistemaKaneko.Data
+@using SistemaKaneko.Components.Pages.Parceiros
+@using SistemaKaneko.Components
+@inject TransportadoresRepository TransportadoresRepo
+@inject CidadesRepository CidadesRepo
+@inject EstadosRepository EstadosRepo
+@inject ILogger<TransportadorLookup> Logger
+
+<LookupModal Titulo="Consulta de Transportadores"
+             Subtitulo="@Subtitulo"
+             OnFechar="Fechar"
+             @bind-Pesquisa="pesquisa"
+             Placeholder="Pesquisar transportador, CPF/CNPJ, cidade ou telefone"
+             Itens="@Filtrados"
+             Carregando="@carregando"
+             TextoCarregando="Carregando transportadores..."
+             TituloVazio="Nenhum transportador encontrado">
+    <Acoes>
+        @if (OnClear.HasDelegate)
+        {
+            <button type="button" class="btn-secondary btn-small" @onclick="Limpar">Limpar seleção</button>
+        }
+        @if (PermitirCadastro && Pode(ModulosSistema.Transportadores, Acao.Incluir))
+        {
+            <button type="button" class="btn-primary btn-small" @onclick="AbrirCadastro">
+                + Novo transportador
+            </button>
+        }
+    </Acoes>
+    <Cabecalho>
+        <tr>
+            <th class="text-right">Cód.</th>
+            <th>Transportador</th>
+            <th>Tipo</th>
+            <th>CPF/CNPJ</th>
+            <th>Cidade</th>
+            <th>Telefone</th>
+            <th>Situação</th>
+            <th></th>
+        </tr>
+    </Cabecalho>
+    <Linha Context="t">
+        <tr @key="t.IdTransportador">
+            <td class="text-right mono">@t.IdTransportador</td>
+            <td class="cell-name">
+                @(t.Transportador ?? "—")
+                @if (!string.IsNullOrWhiteSpace(t.NomeFantasia))
+                {
+                    <div class="cell-sub">@t.NomeFantasia</div>
+                }
+            </td>
+            <td>@(t.TipoPessoa == "PF" ? "Física" : "Jurídica")</td>
+            <td class="mono">
+                @(string.IsNullOrWhiteSpace(t.CpfCnpj) ? "—" : FormatarDocumento(t.CpfCnpj))
+            </td>
+            <td>@NomeCidade(t)</td>
+            <td>@(string.IsNullOrWhiteSpace(t.Fone) ? "—" : t.Fone)</td>
+            <td><StatusBadge Ativo="@t.Ativo" /></td>
+            <td class="text-right">
+                <button type="button"
+                        class="btn-action btn-select"
+                        disabled="@(t.Ativo != true)"
+                        @onclick="() => Selecionar(t)">
+                    Selecionar
+                </button>
+            </td>
+        </tr>
+    </Linha>
+</LookupModal>
+
+@if (cadastrando)
+{
+    <CadastroEmbutido>
+        <TransportadoresPagina Embutido="true" OnCadastrado="CadastradoAsync" OnFechado="() => cadastrando = false" />
+    </CadastroEmbutido>
+}
+
+<ToastMessage Message="@MensagemToast"
+              IsError="@(!ToastSucesso)"
+              OnClose="FecharToast" />
+
+@code {
+    [Parameter] public EventCallback<Transportadores> OnSelect { get; set; }
+    [Parameter] public EventCallback OnClose { get; set; }
+
+    // Se informado, exibe o botão "Limpar seleção" (para campos opcionais).
+    [Parameter] public EventCallback OnClear { get; set; }
+
+    // Exibe o botão "+ Novo transportador" (abre o cadastro completo de transportadores).
+    [Parameter] public bool PermitirCadastro { get; set; } = true;
+    [Parameter] public string Subtitulo { get; set; } = "Selecione o transportador";
+
+    private List<Transportadores> transportadores = [];
+    private List<Cidades> cidades = [];
+
+    private string pesquisa = "";
+
+    private bool carregando = true;
+    private bool cadastrando;
+
+    private List<Transportadores> Filtrados
+    {
+        get
+        {
+            var f = (pesquisa ?? "").Trim();
+            var digitos = Digitos(f);
+
+            return transportadores
+                .Where(t => f.Length == 0
+                    || $"{t.IdTransportador} {t.Transportador} {t.NomeFantasia} {t.TipoPessoa} {FormatarDocumento(t.CpfCnpj)} {NomeCidade(t)} {t.Fone} {t.Email}"
+                        .Contains(f, StringComparison.OrdinalIgnoreCase)
+                    || (digitos.Length > 0 && Digitos(t.CpfCnpj).Contains(digitos)))
+                .OrderBy(t => t.Transportador ?? "")
+                .ToList();
+        }
+    }
+
+    private string NomeCidade(Transportadores t) =>
+        t.Cidade?.Cidade ?? cidades.FirstOrDefault(c => c.IdCidade == t.IdCidade)?.Cidade ?? "—";
+
+    protected override async Task OnInitializedAsync() => await CarregarAsync();
+
+    private async Task CarregarAsync()
+    {
+        carregando = true;
+        try
+        {
+            var resultadoTransportadores = await TransportadoresRepo.ListarAsync();
+            transportadores = resultadoTransportadores?.ToList() ?? [];
+
+            var resultadoCidades = await CidadesRepo.ListarAsync();
+            cidades = resultadoCidades?.ToList() ?? [];
+        }
+        catch (Exception ex)
+        {
+            Logger.LogError(ex, "Falha ao listar transportadores");
+            transportadores = [];
+            cidades = [];
+            MostrarToast("Não foi possível carregar os transportadores.", false);
+        }
+        finally
+        {
+            carregando = false;
+        }
+    }
+
+    private Task Fechar() => OnClose.InvokeAsync();
+
+    private Task Limpar() => OnClear.InvokeAsync();
+
+    private Task Selecionar(Transportadores t) =>
+        OnSelect.InvokeAsync(t);
+
+    // ===== "+ Novo": cadastro completo (TransportadoresPagina embutida) =====
+
+    private void AbrirCadastro()
+    {
+        if (SemPermissao(ModulosSistema.Transportadores, Acao.Incluir)) return;
+        cadastrando = true;
+    }
+
+    private async Task CadastradoAsync(int id)
+    {
+        cadastrando = false;
+        await CarregarAsync();
+        var novo = transportadores.FirstOrDefault(x => x.IdTransportador == id);
+        await SelecionarCadastradoAsync(novo, novo?.Ativo, OnSelect);
+    }
+}

@@ -1,0 +1,33 @@
+<div class="overlay @OverlayClass" @onclick="OnRequestClose">
+    <div class="modal-box @ModalClass" @onclick:stopPropagation="true">
+        <div class="modal-header">
+            <div>
+                <h2>@Title</h2>
+                @if (HeaderContent is not null)
+                {
+                    @HeaderContent
+                }
+            </div>
+            <button type="button" class="btn-close" aria-label="Fechar" @onclick="OnRequestClose">×</button>
+        </div>
+        <div class="modal-body">
+            @ChildContent
+        </div>
+        @if (FooterContent is not null)
+        {
+            <div class="modal-actions">
+                @FooterContent
+            </div>
+        }
+    </div>
+</div>
+
+@code {
+    [Parameter, EditorRequired] public string Title { get; set; } = "";
+    [Parameter] public string OverlayClass { get; set; } = "";
+    [Parameter] public string ModalClass { get; set; } = "";
+    [Parameter] public EventCallback OnRequestClose { get; set; }
+    [Parameter] public RenderFragment? HeaderContent { get; set; }
+    [Parameter] public RenderFragment? ChildContent { get; set; }
+    [Parameter] public RenderFragment? FooterContent { get; set; }
+}

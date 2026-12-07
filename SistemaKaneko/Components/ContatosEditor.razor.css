@@ -1,0 +1,8 @@
+.contatos-tabela td {
+    padding-top: 4px;
+    padding-bottom: 4px;
+}
+
+.contatos-tabela ::deep .form-input {
+    width: 100%;
+}

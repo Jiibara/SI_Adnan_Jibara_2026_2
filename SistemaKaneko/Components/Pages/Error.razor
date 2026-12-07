@@ -1,0 +1,37 @@
+﻿@page "/Error"
+@attribute [AllowAnonymous]
+@layout SistemaKaneko.Components.Layout.LoginLayout
+@using System.Diagnostics
+
+@* Página de erro inesperado (UseExceptionHandler fora do ambiente de desenvolvimento).
+   Usa o layout do login: não depende do banco nem das permissões. *@
+
+<PageTitle>Erro</PageTitle>
+
+<div class="login-conteudo">
+    <h1 class="login-titulo">Ocorreu um erro</h1>
+
+    <div class="login-erro">
+        Não foi possível concluir a operação. Tente novamente em instantes.
+        Se o problema continuar, avise o responsável pelo sistema.
+    </div>
+
+    @if (!string.IsNullOrEmpty(RequestId))
+    {
+        <p class="login-texto">Código do erro (para o suporte): <code>@RequestId</code></p>
+    }
+
+    <div class="login-links">
+        <a href="/">Voltar para o início</a>
+    </div>
+</div>
+
+@code {
+    [CascadingParameter]
+    private HttpContext? HttpContext { get; set; }
+
+    private string? RequestId { get; set; }
+
+    protected override void OnInitialized() =>
+        RequestId = Activity.Current?.Id ?? HttpContext?.TraceIdentifier;
+}

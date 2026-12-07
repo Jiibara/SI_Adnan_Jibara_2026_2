@@ -1,0 +1,127 @@
+﻿@using Microsoft.JSInterop
+@implements IAsyncDisposable
+@inject IJSRuntime JS
+
+<input @ref="elemento"
+       type="text"
+       class="@CssClass"
+       placeholder="DD/MM/AAAA"
+       autocomplete="off"
+       disabled="@Disabled" />
+
+@code {
+    [Parameter] public DateTime? Value { get; set; }
+    [Parameter] public EventCallback<DateTime?> ValueChanged { get; set; }
+    [Parameter] public DateTime? MinDate { get; set; }
+    [Parameter] public DateTime? MaxDate { get; set; }
+    [Parameter] public string? CssClass { get; set; }
+    [Parameter] public bool Disabled { get; set; }
+
+    private ElementReference elemento;
+    private DotNetObjectReference<DatePicker>? referencia;
+    private bool inicializado;
+    private bool descartado;
+    private bool ultimoDisabled;
+    private string? ultimoValor;
+    private string? ultimaDataMinima;
+    private string? ultimaDataMaxima;
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (descartado)
+            return;
+
+        var valor = FormatarData(Value);
+        var dataMinima = FormatarData(MinDate);
+        var dataMaxima = FormatarData(MaxDate);
+
+        if (!inicializado)
+        {
+            referencia = DotNetObjectReference.Create(this);
+
+            await JS.InvokeVoidAsync(
+                "datePicker.init",
+                elemento,
+                referencia,
+                valor,
+                dataMinima,
+                dataMaxima);
+
+            inicializado = true;
+        }
+        else if (valor != ultimoValor ||
+                 dataMinima != ultimaDataMinima ||
+                 dataMaxima != ultimaDataMaxima ||
+                 Disabled != ultimoDisabled)
+        {
+            await JS.InvokeVoidAsync(
+                "datePicker.update",
+                elemento,
+                valor,
+                dataMinima,
+                dataMaxima);
+        }
+
+        ultimoValor = valor;
+        ultimaDataMinima = dataMinima;
+        ultimaDataMaxima = dataMaxima;
+        ultimoDisabled = Disabled;
+    }
+
+    [JSInvokable]
+    public async Task DateChanged(string? dataTexto)
+    {
+        if (descartado || Disabled)
+            return;
+
+        DateTime? data = null;
+
+        if (!string.IsNullOrWhiteSpace(dataTexto))
+        {
+            if (!DateTime.TryParseExact(
+                dataTexto,
+                "dd/MM/yyyy",
+                System.Globalization.CultureInfo.InvariantCulture,
+                System.Globalization.DateTimeStyles.None,
+                out var dataConvertida))
+            {
+                return;
+            }
+
+            data = dataConvertida.Date;
+        }
+
+        await ValueChanged.InvokeAsync(data);
+    }
+
+    private static string? FormatarData(DateTime? data) =>
+        data?.ToString(
+            "dd/MM/yyyy",
+            System.Globalization.CultureInfo.InvariantCulture);
+
+    public async ValueTask DisposeAsync()
+    {
+        if (descartado)
+            return;
+
+        descartado = true;
+
+        try
+        {
+            if (inicializado)
+                await JS.InvokeVoidAsync("datePicker.destroy", elemento);
+        }
+        catch (JSDisconnectedException)
+        {
+        }
+        catch (ObjectDisposedException)
+        {
+        }
+        finally
+        {
+            referencia?.Dispose();
+            referencia = null;
+            inicializado = false;
+        }
+    }
+}

@@ -1,0 +1,98 @@
+@page "/minhasenha"
+@inherits PaginaBase
+@using System.ComponentModel.DataAnnotations
+@inject UsuariosRepository UsuariosRepo
+@inject ILogger<MinhaSenha> Logger
+
+<PageTitle>Alterar senha</PageTitle>
+
+<div class="page-container">
+    <PageHeader Title="Alterar senha"
+                Label="MINHA CONTA"
+                Description="Troque a senha usada para entrar no sistema" />
+
+    <div class="table-card" style="max-width: 520px; padding: 24px;">
+        <EditForm @ref="editForm" Model="form" OnValidSubmit="SalvarAsync">
+            <DataAnnotationsValidator />
+            <div class="form-section">
+                <div class="field">
+                    <label>Senha atual <span>*</span></label>
+                    <CampoSenha @bind-Value="form.SenhaAtual" autocomplete="current-password" />
+                    <ValidationMessage For="@(() => form.SenhaAtual)" />
+                </div>
+                <div class="field">
+                    <label>Nova senha <span>*</span></label>
+                    <CampoSenha @bind-Value="form.NovaSenha" autocomplete="new-password" />
+                    <ValidationMessage For="@(() => form.NovaSenha)" />
+                </div>
+                <div class="field">
+                    <label>Confirmar nova senha <span>*</span></label>
+                    <CampoSenha @bind-Value="form.Confirmacao" autocomplete="new-password" />
+                    <ValidationMessage For="@(() => form.Confirmacao)" />
+                </div>
+                <div class="modal-actions" style="padding: 0; border: 0;">
+                    <button type="submit" class="btn-primary" disabled="@salvando">
+                        @(salvando ? "Salvando..." : "Alterar senha")
+                    </button>
+                </div>
+            </div>
+        </EditForm>
+    </div>
+</div>
+
+<ToastMessage Message="@MensagemToast"
+              IsError="@(!ToastSucesso)"
+              OnClose="FecharToast" />
+
+@code {
+    [CascadingParameter] private Task<AuthenticationState> AuthState { get; set; } = default!;
+
+    private FormSenha form = new();
+    private EditForm? editForm;
+    private bool salvando;
+
+    private async Task SalvarAsync()
+    {
+        if (salvando) return;
+
+        var estado = await AuthState;
+        var id = PermissoesService.IdDoUsuario(estado.User);
+        if (id is null) return;
+
+        salvando = true;
+        try
+        {
+            await UsuariosRepo.AlterarSenhaAsync(id.Value, form.SenhaAtual, form.NovaSenha);
+            form = new FormSenha();
+            MostrarToast("Senha alterada com sucesso!", true);
+        }
+        catch (InvalidOperationException ex)
+        {
+            MostrarToast(ex.Message, false);
+        }
+        catch (Exception ex)
+        {
+            Logger.LogError(ex, "Falha ao alterar a senha do usuário {Id}", id);
+            MostrarToast("Não foi possível alterar a senha. Tente novamente.", false);
+        }
+        finally
+        {
+            salvando = false;
+        }
+    }
+
+    private class FormSenha
+    {
+        [Required(ErrorMessage = "Informe a senha atual.")]
+        public string SenhaAtual { get; set; } = "";
+
+        [Required(ErrorMessage = "Informe a nova senha.")]
+        [StringLength(UsuariosRepository.SenhaMaximo, MinimumLength = UsuariosRepository.SenhaMinimo,
+            ErrorMessage = "A nova senha deve ter entre 6 e 72 caracteres.")]
+        public string NovaSenha { get; set; } = "";
+
+        [Required(ErrorMessage = "Confirme a nova senha.")]
+        [Compare(nameof(NovaSenha), ErrorMessage = "A confirmação não confere com a nova senha.")]
+        public string Confirmacao { get; set; } = "";
+    }
+}

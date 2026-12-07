@@ -1,0 +1,1160 @@
+﻿
+@page "/compras"
+@attribute [Modulo(ModulosSistema.Compras)]
+@attribute [Microsoft.AspNetCore.Authorization.Authorize]
+@inherits FormularioBase
+@using System.ComponentModel.DataAnnotations
+@using System.Globalization
+@using Microsoft.AspNetCore.Components.Forms
+@using Npgsql
+@using SistemaKaneko.Models
+@using SistemaKaneko.Data
+@using SistemaKaneko.Components
+@using SistemaKaneko.Components.LookUps
+@using ProdutoModel = SistemaKaneko.Models.Produtos
+@inject CompraRepository ComprasRepo
+@inject ILogger<CompraPagina> Logger
+
+<PageTitle>Compras</PageTitle>
+
+<style>
+    .modal-wide.modal-compra,
+    .modal-compra {
+        width: min(1500px, 96vw) !important;
+        max-width: 96vw !important;
+    }
+</style>
+
+<div class="page-container">
+    <PageHeader Title="Compras"
+                Label="MOVIMENTOS"
+                Description="Consulta de compras">
+        <Action>
+            @if (Pode(ModulosSistema.Compras, Acao.Incluir))
+            {
+                <button type="button" class="btn-primary" @onclick="Novo">
+                    <span>+</span> Nova Compra
+                </button>
+            }
+        </Action>
+    </PageHeader>
+
+    <TabelaCadastro Itens="@Filtrados"
+                    @bind-Filtro="filtro"
+                    Placeholder="Pesquisar número, fornecedor ou situação..."
+                    Carregando="@carregando"
+                    TextoCarregando="Carregando compras..."
+                    TituloVazio="Nenhuma compra encontrada"
+                    DescricaoVazio="Cadastre uma nova compra ou altere sua pesquisa.">
+        <Cabecalho>
+            <tr>
+                <th class="text-right">Número da compra</th>
+                <th>Fornecedor</th>
+                <th>Data</th>
+                <th class="text-right">Valor Total</th>
+                <th>Situação</th>
+                <th class="text-right">Ações</th>
+            </tr>
+        </Cabecalho>
+        <Linha Context="c">
+            <tr @key="c.NumeroCompra">
+                <td class="text-right mono">@c.NumeroCompra</td>
+                <td class="cell-name">@NomeFornecedor(c)</td>
+                <td>@c.DataCompra.ToString("dd/MM/yyyy", Br)</td>
+                <td class="text-right mono">@c.ValorTotal.ToString("C2", Br)</td>
+                <td>
+                    <span class="status-badge @ClasseSituacao(c.Situacao)">
+                        @RotuloSituacao(c.Situacao)
+                    </span>
+                </td>
+                <td>
+                    <ActionButtons OnEdit="@(() => EditarAsync(c))"
+                                   OnDelete="@(() => AbrirConfirmacao(c))"
+                                   PodeEditar="@Pode(ModulosSistema.Compras, Acao.Editar)"
+                                   PodeExcluir="@Pode(ModulosSistema.Compras, Acao.Deletar)" />
+                </td>
+            </tr>
+        </Linha>
+        <Rodape>
+            <span>Total de compras: <strong>@(todos?.Count ?? 0)</strong></span>
+        </Rodape>
+    </TabelaCadastro>
+</div>
+
+@if (mostrandoForm)
+{
+    <EditForm @ref="editForm" Model="form">
+        <DataAnnotationsValidator />
+        <ModalKeys OnEscape="TentarFechar" />
+
+        <ModalShell Title="@(form.Novo ? "Nova Compra" : $"Editar Compra #{form.NumeroCompra}")"
+                    ModalClass="modal-wide modal-compra"
+                    OnRequestClose="TentarFechar">
+            <HeaderContent>
+                <div class="modal-header-status">
+                    <span class="modal-badge @(form.Novo ? "badge-new" : "badge-edit")">
+                        @(form.Novo ? "INSERIR" : "ALTERAR")
+                    </span>
+                </div>
+            </HeaderContent>
+
+            <ChildContent>
+                <div class="form-stack">
+                    <div class="form-section">
+                        <div class="form-grid" style="--cols: 90px 100px minmax(240px, 1fr) 160px 160px">
+                            <div class="field">
+                                <label>Número da compra</label>
+                                <input class="form-input text-right"
+                                       style="width: 85px; background-color: #f1f5f9;"
+                                       value="@(form.Novo ? "--" : form.NumeroCompra.ToString())"
+                                       readonly />
+                            </div>
+
+                            <div class="field">
+                                <label>Código</label>
+                                <input class="form-input text-right"
+                                       value="@(form.IdFornecedor > 0 ? form.IdFornecedor.ToString() : "")"
+                                       readonly />
+                            </div>
+
+                            <div class="field">
+                                <label>Fornecedor <span>*</span></label>
+                                <FornecedorField Value="@form.IdFornecedor"
+                                                 Placeholder="Selecione um fornecedor..."
+                                                 Disabled="@(!form.Novo)"
+                                                 OnSearch="AbrirConsultaFornecedores" />
+                                <ValidationMessage For="@(() => form.IdFornecedor)" />
+                            </div>
+
+                            <div class="field">
+                                <label>Data compra <span>*</span></label>
+                                <DatePicker Value="@form.DataCompra"
+                                            ValueChanged="AoMudarDataCompra"
+                                            MaxDate="@DateTime.Today"
+                                            CssClass="form-input" />
+                                @if (!string.IsNullOrEmpty(erroDataCompra))
+                                {
+                                    <small style="color:#b45309">@erroDataCompra</small>
+                                }
+                            </div>
+
+                            <div class="field">
+                                <label>Previsão entrega</label>
+                                <DatePicker Value="@form.DataPrevisaoEntrega"
+                                            ValueChanged="AoMudarDataPrevisao"
+                                            MinDate="@form.DataCompra"
+                                            CssClass="form-input" />
+                                @if (!string.IsNullOrEmpty(erroDataPrevisao))
+                                {
+                                    <small style="color:#b45309">@erroDataPrevisao</small>
+                                }
+                            </div>
+                        </div>
+
+                        @if (ChavePronta)
+                        {
+                            <div class="item-draft" style="background:#f8faff;border:1px solid #e2e6ed;border-radius:10px;padding:14px 16px;margin-top:12px">
+                                <strong>Adicionar item</strong>
+
+                                <div class="form-grid" style="--cols: minmax(220px, 1.5fr) 70px 110px 130px 110px 130px 130px 140px auto; align-items:end; margin-top:8px">
+                                    <div class="field">
+                                        <label>Produto <span>*</span></label>
+                                        <ProdutoField Value="@draft.IdProduto"
+                                                      Placeholder="Selecione um produto..."
+                                                      OnSearch="AbrirConsultaProdutos" />
+                                    </div>
+
+                                    <div class="field">
+                                        <label>Unidade</label>
+                                        <input class="form-input"
+                                               value="@(string.IsNullOrEmpty(draft.Unidade) ? "-" : draft.Unidade)"
+                                               readonly />
+                                    </div>
+
+                                    <div class="field">
+                                        <label>Quantidade</label>
+                                        <InputNumero class="form-input text-right"
+                                                     @bind-Value="draft.Quantidade"
+                                                     @bind-Value:after="AoMudarQuantidadeOuValor" />
+                                    </div>
+
+                                    <div class="field">
+                                        <label>Valor unitário</label>
+                                        <InputNumero class="form-input text-right"
+                                                     @bind-Value="draft.ValorUnitario"
+                                                     @bind-Value:after="AoMudarQuantidadeOuValor" />
+                                    </div>
+
+                                    <div class="field">
+                                        <label>Desconto (%)</label>
+                                        <InputNumero class="form-input text-right"
+                                                     @bind-Value="draft.DescontoPercentual"
+                                                     @bind-Value:after="AoMudarDescontoPercentual" />
+                                    </div>
+
+                                    <div class="field">
+                                        <label>Desconto unitário (R$)</label>
+                                        <InputNumero class="form-input text-right"
+                                                     @bind-Value="draft.DescontoValor"
+                                                     @bind-Value:after="AoMudarDescontoValor" />
+                                        @if (draft.DescontoValor > (draft.ValorUnitario ?? 0) && draft.DescontoValor > 0)
+                                        {
+                                            <small style="color:#b45309">Desconto maior que o valor unitário</small>
+                                        }
+                                    </div>
+
+                                    <div class="field">
+                                        <label>Valor bruto</label>
+                                        <input class="form-input text-right"
+                                               value="@draft.Bruto.ToString("C2", Br)"
+                                               readonly />
+                                    </div>
+
+                                    <div class="field">
+                                        <label>Valor c/ desconto</label>
+                                        <input class="form-input text-right"
+                                               value="@draft.Liquido.ToString("C2", Br)"
+                                               readonly />
+                                    </div>
+
+                                    <div class="field">
+                                        <label>&nbsp;</label>
+                                        <button type="button" class="btn-primary" @onclick="AdicionarItem">
+                                            Adicionar
+                                        </button>
+                                    </div>
+                                </div>
+                            </div>
+                        }
+                        else
+                        {
+                            <div style="background:#fff7ed;border:1px solid #fed7aa;border-radius:10px;color:#b45309;padding:14px 16px;margin-top:12px">
+                                Selecione o fornecedor antes de adicionar itens.
+                            </div>
+                        }
+
+                        <div class="table-scroll" style="margin-top:12px">
+                            <table class="data-table">
+                                <thead>
+                                    <tr>
+                                        <th>Produto</th>
+                                        <th>Unid.</th>
+                                        <th class="text-right">Qtd.</th>
+                                        <th class="text-right">Vlr. Unit.</th>
+                                        <th class="text-right">Vlr. Bruto</th>
+                                        <th class="text-right">Desconto total</th>
+                                        <th class="text-right">Vlr. Líquido</th>
+                                        <th class="text-right">Rateio</th>
+                                        <th class="text-right">Custo Final (unit.)</th>
+                                        <th></th>
+                                    </tr>
+                                </thead>
+                                <tbody>
+                                    @if (form.Itens.Count == 0)
+                                    {
+                                        <tr>
+                                            <td colspan="10" class="text-center">Nenhum item adicionado.</td>
+                                        </tr>
+                                    }
+
+                                    @foreach (var item in form.Itens)
+                                    {
+                                        var descontoExcede = item.DescontoValor > item.ValorUnitario;
+
+                                        <tr @key="item.IdProduto">
+                                            <td class="cell-name">
+                                                @(string.IsNullOrEmpty(item.Nome) ? $"Produto #{item.IdProduto}" : item.Nome)
+                                            </td>
+                                            <td class="mono">@(string.IsNullOrEmpty(item.Unidade) ? "-" : item.Unidade)</td>
+                                            <td class="text-right mono">@item.Quantidade.ToString("0.###", Br)</td>
+                                            <td class="text-right mono">@item.ValorUnitario.ToString("C2", Br)</td>
+                                            <td class="text-right mono">@item.Bruto.ToString("C2", Br)</td>
+                                            <td class="text-right mono"
+                                                style="@(descontoExcede ? "color:#b45309;font-weight:700" : "")"
+                                                title="@(descontoExcede ? "Desconto unitário maior que o valor unitário" : "")">
+                                                @item.DescontoTotal.ToString("C2", Br)
+                                            </td>
+                                            <td class="text-right mono">@item.ValorTotal.ToString("C2", Br)</td>
+                                            <td class="text-right mono"
+                                                style="cursor:help"
+                                                title="@($"Frete: {item.RateioFrete.ToString("C2", Br)} · Seguro: {item.RateioSeguro.ToString("C2", Br)} · Outras: {item.RateioOutras.ToString("C2", Br)}")">
+                                                @item.RateioTotal.ToString("C2", Br)
+                                            </td>
+                                            <td class="text-right mono">
+                                                <strong>@item.CustoFinal.ToString("C2", Br)</strong>
+                                            </td>
+                                            <td class="text-right">
+                                                <button type="button"
+                                                        class="btn-secondary"
+                                                        @onclick="() => RemoverItem(item)">
+                                                    Remover
+                                                </button>
+                                            </td>
+                                        </tr>
+                                    }
+                                </tbody>
+                            </table>
+                        </div>
+
+                        <div class="form-grid" style="--cols: 200px minmax(260px, 500px); margin-top:12px">
+                            <div class="field">
+                                <label>Situação</label>
+                                <InputSelect class="form-input" @bind-Value="form.Situacao">
+                                    @foreach (var situacao in Situacoes)
+                                    {
+                                        <option value="@situacao.Valor">@situacao.Rotulo</option>
+                                    }
+                                </InputSelect>
+                            </div>
+
+                            <div class="field">
+                                <label>Condição de pagamento</label>
+                                <CondicaoPagamentoField Value="form.IdCondicaoPagamento"
+                                                        OnSearch="AbrirConsultaCondicoes" />
+                            </div>
+                        </div>
+
+                        <div class="form-grid" style="--cols: 1fr">
+                            <div class="field">
+                                <label>Observações</label>
+                                <InputTextArea class="form-input"
+                                               @bind-Value="form.Observacoes"
+                                               rows="2"
+                                               maxlength="500" />
+                                <ValidationMessage For="@(() => form.Observacoes)" />
+                            </div>
+                        </div>
+
+                        <div class="form-grid" style="--cols: repeat(7, minmax(130px, 1fr))">
+                            <div class="field">
+                                <label>Produtos bruto</label>
+                                <input class="form-input text-right"
+                                       value="@form.ValorProdutos.ToString("C2", Br)"
+                                       readonly />
+                            </div>
+
+                            <div class="field">
+                                <label>Total descontos (itens)</label>
+                                <input class="form-input text-right"
+                                       value="@form.ValorDesconto.ToString("C2", Br)"
+                                       readonly />
+                            </div>
+
+                            <div class="field">
+                                <label>Produtos líquido</label>
+                                <input class="form-input text-right"
+                                       value="@((form.ValorProdutos - form.ValorDesconto).ToString("C2", Br))"
+                                       readonly />
+                            </div>
+
+                            <div class="field">
+                                <label>Valor frete</label>
+                                <InputNumero class="form-input text-right"
+                                             @bind-Value="form.ValorFrete"
+                                             @bind-Value:after="Recalcular" />
+                                <ValidationMessage For="@(() => form.ValorFrete)" />
+                            </div>
+
+                            <div class="field">
+                                <label>Valor seguro</label>
+                                <InputNumero class="form-input text-right"
+                                             @bind-Value="form.ValorSeguro"
+                                             @bind-Value:after="Recalcular" />
+                                <ValidationMessage For="@(() => form.ValorSeguro)" />
+                            </div>
+
+                            <div class="field">
+                                <label>Outras despesas</label>
+                                <InputNumero class="form-input text-right"
+                                             @bind-Value="form.OutrasDespesas"
+                                             @bind-Value:after="Recalcular" />
+                                <ValidationMessage For="@(() => form.OutrasDespesas)" />
+                            </div>
+
+                            <div class="field">
+                                <label>Valor total da compra</label>
+                                <input class="form-input text-right"
+                                       style="font-weight:700"
+                                       value="@form.ValorTotal.ToString("C2", Br)"
+                                       readonly />
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </ChildContent>
+
+            <FooterContent>
+                <button type="button"
+                        class="btn-secondary"
+                        @onclick="TentarFechar"
+                        disabled="@salvando">
+                    Cancelar
+                </button>
+
+                <button type="button"
+                        class="btn-primary"
+                        @onclick="SalvarAsync"
+                        disabled="@salvando">
+                    @(salvando ? "Salvando..." : form.Novo ? "Cadastrar" : "Salvar alterações")
+                </button>
+            </FooterContent>
+        </ModalShell>
+    </EditForm>
+}
+
+
+@if (consultaFornecedoresAberta)
+{
+    <FornecedorLookup OnSelect="SelecionarFornecedor"
+                      OnClose="FecharConsultaFornecedores" />
+}
+
+@if (consultaCondicoesAberta)
+{
+    <CondicaoPagamentoLookup OnSelect="SelecionarCondicao"
+                             OnClose="FecharConsultaCondicoes"
+                             OnClear="LimparCondicao" />
+}
+
+@if (consultaProdutosAberta)
+{
+    <ProdutoLookup OnSelect="SelecionarProduto"
+                   OnClose="FecharConsultaProdutos" />
+}
+
+<ConfirmarDescarte Visivel="ConfirmandoDescarte" Mensagem="Tem certeza que quer fechar? Tudo será apagado." OnContinuar="ContinuarEditando" OnDescartar="DescartarAlteracoes" />
+
+@if (confirmandoExclusao is not null)
+{
+    <ModalKeys OnEscape="FecharConfirmacao" />
+
+    <ConfirmDialog Title="Excluir compra?"
+                   Message="@($"Deseja realmente excluir a compra #{confirmandoExclusao.NumeroCompra}? Essa operação não poderá ser desfeita.")"
+                   Icon="!"
+                   CancelText="Cancelar"
+                   ConfirmText="Excluir"
+                   BusyText="Excluindo..."
+                   Danger="true"
+                   Busy="@excluindo"
+                   OnCancel="FecharConfirmacao"
+                   OnConfirm="ExcluirAsync" />
+}
+
+<ToastMessage Message="@MensagemToast"
+              IsError="@(!ToastSucesso)"
+              OnClose="FecharToast" />
+
+@code {
+    private static readonly (string Valor, string Rotulo)[] Situacoes =
+    [
+        ("ABERTA", "Aberta"),
+        ("APROVADA", "Aprovada"),
+        ("PARCIAL", "Parcial"),
+        ("RECEBIDA", "Recebida"),
+        ("CANCELADA", "Cancelada")
+    ];
+
+    private List<Compras>? todos;
+
+    private FormCompra form = new();
+    private ItemDraft draft = new();
+    private EditForm? editForm;
+
+    private string filtro = "";
+    private string dataCompraTexto = DateTime.Today.ToString("dd/MM/yyyy", Br);
+    private string dataPrevisaoTexto = "";
+    private string erroDataCompra = "";
+    private string erroDataPrevisao = "";
+
+    private bool carregando = true;
+    private bool mostrandoForm;
+    private bool consultaFornecedoresAberta;
+    private bool consultaCondicoesAberta;
+    private bool consultaProdutosAberta;
+    private bool salvando;
+    private bool excluindo;
+
+    private Compras? confirmandoExclusao;
+
+    private bool ChavePronta => form.IdFornecedor > 0;
+
+    private List<Compras> Filtrados
+    {
+        get
+        {
+            if (todos is null) return [];
+
+            var pesquisa = (filtro ?? "").Trim();
+
+            if (pesquisa.Length == 0) return todos;
+
+            return todos.Where(c =>
+            {
+                var texto = $"{c.NumeroCompra} {NomeFornecedor(c)} " +
+                            $"{c.Condicao?.CondicaoPagamento} {RotuloSituacao(c.Situacao)} " +
+                            $"{c.DataCompra.ToString("dd/MM/yyyy", Br)}";
+
+                return texto.Contains(pesquisa, StringComparison.OrdinalIgnoreCase);
+            }).ToList();
+        }
+    }
+
+    private static string NomeFornecedor(Compras c) =>
+        c.Fornecedor?.Fornecedor is { Length: > 0 } nome ? nome : $"#{c.IdFornecedor}";
+
+    private static string RotuloSituacao(string? situacao) =>
+        Situacoes.FirstOrDefault(x => x.Valor == situacao).Rotulo ?? situacao ?? "";
+
+    private static string ClasseSituacao(string? situacao) => situacao switch
+    {
+        "RECEBIDA" => "status-ativo",
+        "CANCELADA" => "status-inativo",
+        _ => "status-pendente"
+    };
+
+    private static decimal R2(decimal valor) =>
+        Math.Round(valor, 2, MidpointRounding.AwayFromZero);
+
+    protected override async Task OnInitializedAsync() => await CarregarAsync();
+
+    private async Task CarregarAsync()
+    {
+        carregando = true;
+
+        try
+        {
+            todos = (await ComprasRepo.ListarAsync())?.ToList() ?? [];
+        }
+        catch (Exception ex)
+        {
+            Logger.LogError(ex, "Falha ao listar compras");
+            todos ??= [];
+            MostrarToast("Não foi possível carregar as compras.", false);
+        }
+        finally
+        {
+            carregando = false;
+        }
+    }
+
+    private void Novo()
+    {
+        if (SemPermissao(ModulosSistema.Compras, Acao.Incluir)) return;
+        form = new FormCompra();
+        draft = new ItemDraft();
+
+        dataCompraTexto = DateTime.Today.ToString("dd/MM/yyyy", Br);
+        dataPrevisaoTexto = "";
+        erroDataCompra = "";
+        erroDataPrevisao = "";
+
+        MarcarComoOriginal(ChaveForm());
+        mostrandoForm = true;
+    }
+
+    private async Task EditarAsync(Compras resumo)
+    {
+        if (SemPermissao(ModulosSistema.Compras, Acao.Editar)) return;
+        try
+        {
+            var compra = await ComprasRepo.ObterAsync(resumo.NumeroCompra);
+
+            if (compra is null)
+            {
+                MostrarToast("Compra não encontrada.", false);
+                await CarregarAsync();
+                return;
+            }
+
+            form = new FormCompra
+            {
+                Novo = false,
+                NumeroCompra = compra.NumeroCompra,
+                IdFornecedor = compra.IdFornecedor,
+                DataCompra = compra.DataCompra,
+                DataPrevisaoEntrega = compra.DataPrevisaoEntrega,
+                IdCondicaoPagamento = compra.IdCondicaoPagamento ?? 0,
+                ValorFrete = compra.ValorFrete,
+                ValorSeguro = compra.ValorSeguro,
+                OutrasDespesas = compra.OutrasDespesas,
+                Observacoes = compra.Observacoes,
+                Situacao = compra.Situacao,
+                Itens = (compra.Produtos ?? []).Select(p => new FormItem
+                {
+                    IdProduto = p.IdProduto,
+                    Nome = p.Produto?.Produto ?? "",
+                    Unidade = p.Produto?.Unidade ?? "",
+                    Quantidade = p.Quantidade,
+                    ValorUnitario = p.ValorUnitario,
+                    DescontoPercentual = p.DescontoPercentual,
+                    DescontoValor = p.DescontoValor
+                }).ToList()
+            };
+
+            dataCompraTexto = form.DataCompra.ToString("dd/MM/yyyy", Br);
+            dataPrevisaoTexto = form.DataPrevisaoEntrega?.ToString("dd/MM/yyyy", Br) ?? "";
+            erroDataCompra = "";
+            erroDataPrevisao = "";
+
+            draft = new ItemDraft();
+            Recalcular();
+            MarcarComoOriginal(ChaveForm());
+            mostrandoForm = true;
+        }
+        catch (Exception ex)
+        {
+            Logger.LogError(ex, "Falha ao carregar compra");
+            MostrarToast("Não foi possível carregar a compra.", false);
+        }
+    }
+
+    private string ChaveForm() =>
+        string.Join("|",
+            form.NumeroCompra,
+            form.IdFornecedor,
+            form.DataCompra,
+            form.DataPrevisaoEntrega,
+            form.IdCondicaoPagamento,
+            form.ValorFrete,
+            form.ValorSeguro,
+            form.OutrasDespesas,
+            form.Observacoes,
+            form.Situacao,
+            dataCompraTexto,
+            dataPrevisaoTexto,
+            string.Join(";", form.Itens.Select(item =>
+                $"{item.IdProduto},{item.Quantidade},{item.ValorUnitario},{item.DescontoPercentual},{item.DescontoValor}")));
+
+    private void TentarFechar()
+    {
+        if (salvando) return;
+        FecharComConfirmacao(ChaveForm(), FecharModal);
+    }
+
+    private void FecharModal()
+    {
+        mostrandoForm = false;
+        consultaFornecedoresAberta = false;
+        consultaCondicoesAberta = false;
+        consultaProdutosAberta = false;
+    }
+
+    private bool TentarLerData(string? texto, out DateTime data)
+    {
+        return DateTime.TryParseExact(
+            texto?.Trim(),
+            "dd/MM/yyyy",
+            Br,
+            DateTimeStyles.None,
+            out data);
+    }
+
+    private void AoMudarDataCompra()
+    {
+        erroDataCompra = "";
+
+        if (!TentarLerData(dataCompraTexto, out var data))
+        {
+            erroDataCompra = "Informe uma data válida no formato DD/MM/AAAA.";
+            return;
+        }
+
+        if (data.Date > DateTime.Today)
+        {
+            erroDataCompra = "A data da compra não pode ser futura.";
+            return;
+        }
+
+        form.DataCompra = data.Date;
+
+        if (form.DataPrevisaoEntrega is { } previsao && previsao.Date < form.DataCompra.Date)
+        {
+            form.DataPrevisaoEntrega = form.DataCompra.Date;
+            dataPrevisaoTexto = form.DataPrevisaoEntrega.Value.ToString("dd/MM/yyyy", Br);
+        }
+
+        erroDataPrevisao = "";
+    }
+
+    private void AoMudarDataPrevisao()
+    {
+        erroDataPrevisao = "";
+
+        if (string.IsNullOrWhiteSpace(dataPrevisaoTexto))
+        {
+            form.DataPrevisaoEntrega = null;
+            return;
+        }
+
+        if (!TentarLerData(dataPrevisaoTexto, out var previsao))
+        {
+            erroDataPrevisao = "Informe uma data válida no formato DD/MM/AAAA.";
+            return;
+        }
+
+        if (TentarLerData(dataCompraTexto, out var dataCompra) && previsao.Date < dataCompra.Date)
+        {
+            erroDataPrevisao = "A previsão não pode ser anterior à data da compra.";
+            return;
+        }
+
+        form.DataPrevisaoEntrega = previsao.Date;
+    }
+
+    private void AoMudarQuantidadeOuValor()
+    {
+        draft.DescontoValor = R2(
+            (draft.ValorUnitario ?? 0) * draft.DescontoPercentual / 100m);
+    }
+
+    private void AoMudarDescontoPercentual()
+    {
+        draft.DescontoValor = R2(
+            (draft.ValorUnitario ?? 0) * draft.DescontoPercentual / 100m);
+    }
+
+    private void AoMudarDescontoValor()
+    {
+        draft.DescontoPercentual = (draft.ValorUnitario ?? 0) > 0
+            ? R2(draft.DescontoValor / draft.ValorUnitario!.Value * 100m)
+            : 0;
+    }
+
+    private void AdicionarItem()
+    {
+        if (draft.IdProduto == 0)
+        {
+            MostrarToast("Selecione um produto.", false);
+            return;
+        }
+
+        if (draft.Quantidade is null or <= 0)
+        {
+            MostrarToast("Informe uma quantidade maior que zero.", false);
+            return;
+        }
+
+        if (draft.ValorUnitario is null or < 0)
+        {
+            MostrarToast("Informe um valor unitário válido.", false);
+            return;
+        }
+
+        if (draft.DescontoPercentual < 0 || draft.DescontoValor < 0)
+        {
+            MostrarToast("O desconto não pode ser negativo.", false);
+            return;
+        }
+
+        if (draft.DescontoValor > draft.ValorUnitario.Value)
+        {
+            MostrarToast("O desconto unitário não pode ser maior que o valor unitário.", false);
+            return;
+        }
+
+        if (draft.DescontoPercentual > 100)
+        {
+            MostrarToast("O desconto percentual não pode ultrapassar 100%.", false);
+            return;
+        }
+
+        if (form.Itens.Any(item => item.IdProduto == draft.IdProduto))
+        {
+            MostrarToast("Este produto já foi adicionado à compra.", false);
+            return;
+        }
+
+        form.Itens.Add(new FormItem
+        {
+            IdProduto = draft.IdProduto,
+            Nome = draft.Nome,
+            Unidade = draft.Unidade,
+            Quantidade = draft.Quantidade.Value,
+            ValorUnitario = draft.ValorUnitario.Value,
+            DescontoPercentual = draft.DescontoPercentual,
+            DescontoValor = draft.DescontoValor
+        });
+
+        draft = new ItemDraft();
+        Recalcular();
+    }
+
+    private void RemoverItem(FormItem item)
+    {
+        form.Itens.Remove(item);
+        Recalcular();
+    }
+
+    private void Recalcular()
+    {
+        foreach (var item in form.Itens)
+            item.ValorTotal = R2(Math.Max(0, item.Bruto - item.DescontoTotal));
+
+        form.ValorProdutos = R2(form.Itens.Sum(item => item.Bruto));
+        form.ValorDesconto = R2(form.Itens.Sum(item => item.DescontoTotal));
+
+        Ratear(form.ValorFrete, (item, valor) => item.RateioFrete = valor);
+        Ratear(form.ValorSeguro, (item, valor) => item.RateioSeguro = valor);
+        Ratear(form.OutrasDespesas, (item, valor) => item.RateioOutras = valor);
+
+        foreach (var item in form.Itens)
+            item.CustoFinal = item.Quantidade > 0
+                ? R2((item.ValorTotal + item.RateioTotal) / item.Quantidade)
+                : 0;
+
+        form.ValorTotal = R2(
+            form.ValorProdutos - form.ValorDesconto +
+            form.ValorFrete + form.ValorSeguro + form.OutrasDespesas);
+    }
+
+    private void Ratear(decimal total, Action<FormItem, decimal> atribuir)
+    {
+        var liquido = form.Itens.Sum(item => item.ValorTotal);
+
+        if (liquido <= 0)
+        {
+            foreach (var item in form.Itens)
+                atribuir(item, 0);
+
+            return;
+        }
+
+        var restante = total;
+
+        for (var indice = 0; indice < form.Itens.Count; indice++)
+        {
+            var item = form.Itens[indice];
+            var valor = indice == form.Itens.Count - 1
+                ? restante
+                : R2(total * item.ValorTotal / liquido);
+
+            restante -= valor;
+            atribuir(item, valor);
+        }
+    }
+
+    private async Task SalvarAsync()
+    {
+        if (SemPermissao(ModulosSistema.Compras, form.Novo ? Acao.Incluir : Acao.Editar)) return;
+        if (salvando) return;
+
+        AoMudarDataCompra();
+        AoMudarDataPrevisao();
+
+        if (!string.IsNullOrEmpty(erroDataCompra))
+        {
+            MostrarToast(erroDataCompra, false);
+            return;
+        }
+
+        if (!string.IsNullOrEmpty(erroDataPrevisao))
+        {
+            MostrarToast(erroDataPrevisao, false);
+            return;
+        }
+
+        if (form.DataCompra.Date > DateTime.Today)
+        {
+            MostrarToast("A data da compra não pode ser futura.", false);
+            return;
+        }
+
+        if (editForm?.EditContext is { } contexto && !contexto.Validate())
+            return;
+
+        if (form.IdFornecedor <= 0)
+        {
+            MostrarToast("Selecione o fornecedor.", false);
+            return;
+        }
+
+        if (form.Itens.Count == 0)
+        {
+            MostrarToast("Adicione ao menos um item.", false);
+            return;
+        }
+
+        if (form.DataPrevisaoEntrega is { } previsao && previsao.Date < form.DataCompra.Date)
+        {
+            MostrarToast("A previsão de entrega não pode ser anterior à data da compra.", false);
+            return;
+        }
+
+        foreach (var item in form.Itens)
+        {
+            if (item.DescontoValor < 0 || item.DescontoValor > item.ValorUnitario)
+            {
+                MostrarToast($"O desconto unitário do produto {item.Nome} é inválido.", false);
+                return;
+            }
+        }
+
+        Recalcular();
+        salvando = true;
+
+        try
+        {
+            var cadastro = form.Novo;
+
+            var compra = new Compras
+            {
+                NumeroCompra = form.NumeroCompra,
+                IdFornecedor = form.IdFornecedor,
+                DataCompra = form.DataCompra,
+                DataPrevisaoEntrega = form.DataPrevisaoEntrega,
+                IdCondicaoPagamento = form.IdCondicaoPagamento > 0 ? form.IdCondicaoPagamento : null,
+                ValorProdutos = form.ValorProdutos,
+                ValorDesconto = form.ValorDesconto,
+                ValorFrete = form.ValorFrete,
+                ValorSeguro = form.ValorSeguro,
+                OutrasDespesas = form.OutrasDespesas,
+                ValorTotal = form.ValorTotal,
+                Observacoes = string.IsNullOrWhiteSpace(form.Observacoes) ? null : form.Observacoes.Trim(),
+                Situacao = form.Situacao,
+                Produtos = form.Itens.Select(item => new ProdutosCompras
+                {
+                    NumeroCompra = form.NumeroCompra,
+                    IdProduto = item.IdProduto,
+                    Quantidade = item.Quantidade,
+                    ValorUnitario = item.ValorUnitario,
+                    DescontoPercentual = item.DescontoPercentual,
+                    DescontoValor = item.DescontoValor,
+                    ValorTotal = item.ValorTotal,
+                    RateioFrete = item.RateioFrete,
+                    RateioSeguro = item.RateioSeguro,
+                    RateioOutras = item.RateioOutras,
+                    CustoFinal = item.CustoFinal
+                }).ToList()
+            };
+
+            if (cadastro)
+                await ComprasRepo.InserirAsync(compra);
+            else
+                await ComprasRepo.AtualizarAsync(compra);
+
+            FecharModal();
+
+            MostrarToast(
+                cadastro
+                    ? $"Compra #{compra.NumeroCompra} cadastrada com sucesso!"
+                    : $"Compra #{compra.NumeroCompra} atualizada com sucesso!",
+                true);
+
+            await CarregarAsync();
+        }
+        catch (InvalidOperationException ex)
+        {
+            MostrarToast(ex.Message, false);
+        }
+        catch (KeyNotFoundException ex)
+        {
+            MostrarToast(ex.Message, false);
+        }
+        catch (PostgresException ex) when (ex.SqlState == "23505")
+        {
+            MostrarToast("Já existe uma compra com essa chave ou um produto repetido na lista.", false);
+        }
+        catch (PostgresException ex) when (ex.SqlState == "22001")
+        {
+            MostrarToast("Um dos campos informados excede o limite de caracteres permitido.", false);
+        }
+        catch (PostgresException ex) when (ex.SqlState == "23503")
+        {
+            MostrarToast("O fornecedor, a condição de pagamento ou um dos produtos não existe mais no cadastro.", false);
+        }
+        catch (PostgresException ex) when (ex.SqlState == "23514")
+        {
+            MostrarToast("A previsão de entrega não pode ser anterior à data da compra.", false);
+        }
+        catch (Exception ex)
+        {
+            Logger.LogError(ex, "Falha ao salvar compra");
+            MostrarToast("Erro ao salvar a compra.", false);
+        }
+        finally
+        {
+            salvando = false;
+        }
+    }
+
+    private void AbrirConsultaFornecedores()
+    {
+        if (!form.Novo) return;
+
+        consultaFornecedoresAberta = true;
+    }
+
+    private void FecharConsultaFornecedores() => consultaFornecedoresAberta = false;
+
+    private void SelecionarFornecedor(Fornecedores fornecedor)
+    {
+        if (fornecedor is null) return;
+
+        form.IdFornecedor = fornecedor.IdFornecedor;
+
+        if (fornecedor.IdCondicaoPagamento is > 0)
+            form.IdCondicaoPagamento = fornecedor.IdCondicaoPagamento.Value;
+
+        editForm?.EditContext?.NotifyFieldChanged(
+            new FieldIdentifier(form, nameof(FormCompra.IdFornecedor)));
+
+        consultaFornecedoresAberta = false;
+    }
+
+    private void AbrirConsultaCondicoes() => consultaCondicoesAberta = true;
+
+    private void FecharConsultaCondicoes() => consultaCondicoesAberta = false;
+
+    private void SelecionarCondicao(CondicaoPagamentos condicao)
+    {
+        if (condicao is null) return;
+
+        form.IdCondicaoPagamento = condicao.IdCondicaoPagamento;
+        consultaCondicoesAberta = false;
+    }
+
+    private void LimparCondicao()
+    {
+        form.IdCondicaoPagamento = 0;
+        consultaCondicoesAberta = false;
+    }
+
+    private void AbrirConsultaProdutos() => consultaProdutosAberta = true;
+
+    private void FecharConsultaProdutos() => consultaProdutosAberta = false;
+
+    private void SelecionarProduto(ProdutoModel produto)
+    {
+        if (produto is null) return;
+
+        draft.IdProduto = produto.IdProduto;
+        draft.Nome = produto.Produto ?? "";
+        draft.Unidade = produto.Unidade ?? "";
+
+        consultaProdutosAberta = false;
+    }
+
+    private void AbrirConfirmacao(Compras compra) => confirmandoExclusao = compra;
+
+    private void FecharConfirmacao()
+    {
+        if (excluindo) return;
+
+        confirmandoExclusao = null;
+    }
+
+    private async Task ExcluirAsync()
+    {
+        if (SemPermissao(ModulosSistema.Compras, Acao.Deletar)) return;
+        if (confirmandoExclusao is null || excluindo) return;
+
+        var compra = confirmandoExclusao;
+        excluindo = true;
+
+        try
+        {
+            await ComprasRepo.ExcluirAsync(compra.NumeroCompra);
+
+            confirmandoExclusao = null;
+            MostrarToast($"Compra #{compra.NumeroCompra} excluída com sucesso!", true);
+
+            await CarregarAsync();
+        }
+        catch (KeyNotFoundException ex)
+        {
+            confirmandoExclusao = null;
+            MostrarToast(ex.Message, false);
+            await CarregarAsync();
+        }
+        catch (PostgresException ex) when (ex.SqlState == "23503")
+        {
+            confirmandoExclusao = null;
+            MostrarToast($"A compra #{compra.NumeroCompra} está em uso e não pode ser excluída.", false);
+        }
+        catch (Exception ex)
+        {
+            Logger.LogError(ex, "Falha ao excluir compra {NumeroCompra}", compra.NumeroCompra);
+            confirmandoExclusao = null;
+            MostrarToast("Erro ao excluir a compra.", false);
+        }
+        finally
+        {
+            excluindo = false;
+        }
+    }
+
+    private class FormCompra
+    {
+        public bool Novo { get; set; } = true;
+
+        public int NumeroCompra { get; set; }
+
+        [Range(1, int.MaxValue, ErrorMessage = "Selecione um fornecedor.")]
+        public int IdFornecedor { get; set; }
+
+        [Required(ErrorMessage = "Informe a data da compra.")]
+        public DateTime DataCompra { get; set; } = DateTime.Today;
+
+        public DateTime? DataPrevisaoEntrega { get; set; }
+
+        public int IdCondicaoPagamento { get; set; }
+
+        public decimal ValorProdutos { get; set; }
+        public decimal ValorDesconto { get; set; }
+        public decimal ValorTotal { get; set; }
+
+        [Range(0, double.MaxValue, ErrorMessage = "Valor inválido.")]
+        public decimal ValorFrete { get; set; }
+
+        [Range(0, double.MaxValue, ErrorMessage = "Valor inválido.")]
+        public decimal ValorSeguro { get; set; }
+
+        [Range(0, double.MaxValue, ErrorMessage = "Valor inválido.")]
+        public decimal OutrasDespesas { get; set; }
+
+        [StringLength(500, ErrorMessage = "As observações aceitam até 500 caracteres.")]
+        public string? Observacoes { get; set; }
+
+        public string Situacao { get; set; } = "ABERTA";
+
+        public List<FormItem> Itens { get; set; } = [];
+    }
+
+    private class FormItem
+    {
+        public int IdProduto { get; set; }
+        public string Nome { get; set; } = "";
+        public string Unidade { get; set; } = "";
+
+        public decimal Quantidade { get; set; }
+        public decimal ValorUnitario { get; set; }
+        public decimal DescontoPercentual { get; set; }
+        public decimal DescontoValor { get; set; }
+
+        public decimal ValorTotal { get; set; }
+        public decimal RateioFrete { get; set; }
+        public decimal RateioSeguro { get; set; }
+        public decimal RateioOutras { get; set; }
+        public decimal CustoFinal { get; set; }
+
+        public decimal Bruto => Quantidade * ValorUnitario;
+        public decimal DescontoTotal => R2(DescontoValor * Quantidade);
+        public decimal RateioTotal => RateioFrete + RateioSeguro + RateioOutras;
+    }
+
+    private class ItemDraft
+    {
+        public int IdProduto { get; set; }
+        public string Nome { get; set; } = "";
+        public string Unidade { get; set; } = "";
+
+        public decimal? Quantidade { get; set; }
+        public decimal? ValorUnitario { get; set; }
+        public decimal DescontoPercentual { get; set; }
+        public decimal DescontoValor { get; set; }
+
+        public decimal Bruto => (Quantidade ?? 0) * (ValorUnitario ?? 0);
+        public decimal DescontoTotal => R2(DescontoValor * (Quantidade ?? 0));
+        public decimal Liquido => R2(Bruto - DescontoTotal);
+    }
+}

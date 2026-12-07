@@ -1,0 +1,1166 @@
+﻿
+@page "/contaspagaravulsa"
+@attribute [Modulo(ModulosSistema.ContasPagarAvulsa)]
+@attribute [Microsoft.AspNetCore.Authorization.Authorize]
+@inherits PaginaBase
+@using System.Globalization
+@using SistemaKaneko.Models
+@using SistemaKaneko.Data
+@using SistemaKaneko.Components
+@using SistemaKaneko.Components.LookUps
+@inject ContaPagarAvulsaRepository ContasRepo
+@inject FornecedoresRepository FornecedoresRepo
+@inject FormasPagamentoRepository FormasRepo
+@inject CondicoesPagamentoRepository CondicoesRepo
+@inject ILogger<ContasPagarAvulsaPagina> Logger
+
+<PageTitle>Contas a Pagar Avulsas</PageTitle>
+
+<div class="page-container">
+    <PageHeader Title="Contas a Pagar Avulsas"
+                Label="FINANCEIRO"
+                Description="Controle de contas a pagar sem vínculo com nota de entrada">
+        <Action>
+            @if (Pode(ModulosSistema.ContasPagarAvulsa, Acao.Incluir))
+            {
+                <button type="button" class="btn-primary" @onclick="AbrirNova" disabled="@mostrandoForm">
+                    + Nova Conta
+                </button>
+            }
+        </Action>
+    </PageHeader>
+
+    <div class="table-card">
+        <div class="table-toolbar">
+            <SearchBox @bind-Value="filtro" Placeholder="Pesquisar nota, fornecedor ou parcela..." />
+
+            <div class="form-grid" style="--cols: minmax(170px, 1fr) minmax(150px, 1fr) minmax(140px, 1fr) minmax(140px, 1fr); flex: 1;">
+                <div class="field">
+                    <label>Fornecedor</label>
+                    <select class="form-input" @bind="filtroFornecedor">
+                        <option value="">Todos</option>
+                        @foreach (var fornecedor in fornecedores)
+                        {
+                            <option value="@fornecedor.IdFornecedor">@fornecedor.Fornecedor</option>
+                        }
+                    </select>
+                </div>
+
+                <div class="field">
+                    <label>Situação</label>
+                    <select class="form-input" @bind="filtroSituacao">
+                        <option value="">Todas</option>
+                        <option value="PENDENTE">Pendente</option>
+                        <option value="PARCIAL">Parcial</option>
+                        <option value="PAGA">Paga</option>
+                        <option value="VENCIDA">Vencida</option>
+                        <option value="CANCELADA">Cancelada</option>
+                    </select>
+                </div>
+
+                <div class="field">
+                    <label>Vencimento inicial</label>
+                    <DatePicker @bind-Value="filtroVencimentoInicial"
+                                CssClass="form-input" />
+                </div>
+
+                <div class="field">
+                    <label>Vencimento final</label>
+                    <DatePicker @bind-Value="filtroVencimentoFinal"
+                                CssClass="form-input" />
+                </div>
+            </div>
+
+            @if (FiltrosAtivos)
+            {
+                <button type="button" class="btn-secondary" @onclick="LimparFiltros">
+                    Limpar
+                </button>
+            }
+        </div>
+
+        <div class="table-toolbar">
+            <span class="text-muted">Filtre por fornecedor, situação ou período de vencimento.</span>
+            <span class="result-count">@Filtrados.Count de @(todas?.Count ?? 0) registro(s)</span>
+        </div>
+
+        @if (carregando)
+        {
+            <div class="loading">Carregando contas a pagar avulsas...</div>
+        }
+        else if (Filtrados.Count == 0)
+        {
+            <EmptyState Title="Nenhuma conta a pagar avulsa encontrada"
+                        Description="Cadastre uma nova conta ou altere os filtros da pesquisa." />
+        }
+        else
+        {
+            <div class="table-scroll">
+                <table class="data-table">
+                    <thead>
+                        <tr>
+                            <th>Nota</th>
+                            <th>Fornecedor</th>
+                            <th class="text-right">Parcela</th>
+                            <th class="text-right">Valor</th>
+                            <th>Vencimento</th>
+                            <th>Situação</th>
+                            <th class="text-right">Ações</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        @foreach (var conta in Filtrados)
+                        {
+                            var situacao = SituacaoDe(conta);
+
+                            <tr @key="ChaveDe(conta)">
+                                <td class="mono">@conta.NotaNumero/@conta.NotaModelo-@conta.NotaSerie</td>
+                                <td class="cell-name">
+                                        @($"{conta.IdFornecedor} - {NomeFornecedor(conta.IdFornecedor)}")
+                                </td>
+                                <td class="text-right mono">@conta.NumeroParcela/@conta.TotalParcelas</td>
+                                <td class="text-right mono">@((situacao == "PAGA" ? conta.ValorPago : conta.ValorTotal).ToString("C2", Br))</td>
+                                <td class="mono">@conta.DataVencimento.ToString("dd/MM/yyyy")</td>
+                                <td>
+                                    <span class="status-badge @ClasseSituacao(situacao)">
+                                        @RotuloSituacao(situacao)
+                                    </span>
+                                </td>
+                                <td class="text-right">
+                                    @if (situacao == "CANCELADA")
+                                    {
+                                        <span class="text-muted">Cancelada</span>
+                                    }
+                                    else
+                                    {
+                                        <div class="action-buttons">
+                                            @if (situacao != "PAGA" && Pode(ModulosSistema.ContasPagarAvulsa, Acao.Editar))
+                                            {
+                                                <button type="button" class="btn-primary btn-small" @onclick="() => AbrirPagamento(conta)">
+                                                    Pagar
+                                                </button>
+                                            }
+                                            else if (situacao == "PAGA")
+                                            {
+                                                <span class="text-muted">Pago em @(conta.DataPagamento?.ToString("dd/MM/yyyy") ?? "—")</span>
+                                            }
+
+                                            @if (Pode(ModulosSistema.ContasPagarAvulsa, Acao.Cancelar))
+                                            {
+                                                <button type="button" class="btn-danger btn-small" @onclick="() => SolicitarCancelamento(conta)">
+                                                    Cancelar
+                                                </button>
+                                            }
+                                        </div>
+                                    }
+                                </td>
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+            </div>
+        }
+
+        <div class="table-footer">
+            <span>Total de parcelas: <strong>@(todas?.Count ?? 0)</strong></span>
+            <span>Em aberto: <strong>@TotalEmAberto.ToString("C2", Br)</strong></span>
+        </div>
+    </div>
+</div>
+
+@if (mostrandoForm)
+{
+    <EditForm Model="form" OnValidSubmit="SalvarAsync">
+        <DataAnnotationsValidator />
+        <ModalKeys OnEscape="TentarFechar" />
+        <ModalShell Title="Nova Conta a Pagar Avulsa"
+                    ModalClass="modal-wide"
+                    OnRequestClose="TentarFechar">
+            <HeaderContent>
+                <div class="modal-header-status">
+                    <span class="modal-badge badge-new">INSERIR</span>
+                </div>
+            </HeaderContent>
+            <ChildContent>
+                <div class="form-stack">
+                    <div class="form-section">
+                        <div class="form-grid" style="--cols: 90px 80px 120px 100px minmax(220px, 1fr)">
+                            <div class="field">
+                                <label>Modelo <span>*</span></label>
+                                <InputText class="form-input" @bind-Value="form.NotaModelo" maxlength="2" />
+                                <ValidationMessage For="@(() => form.NotaModelo)" />
+                            </div>
+
+                            <div class="field">
+                                <label>Série <span>*</span></label>
+                                <InputText class="form-input" @bind-Value="form.NotaSerie" maxlength="3" />
+                                <ValidationMessage For="@(() => form.NotaSerie)" />
+                            </div>
+
+                            <div class="field">
+                                <label>Número <span>*</span></label>
+                                <InputText class="form-input" @bind-Value="form.NotaNumero" maxlength="9" />
+                                <ValidationMessage For="@(() => form.NotaNumero)" />
+                            </div>
+
+                            <div class="field">
+                                <label>Código</label>
+                                <input class="form-input readonly-field"
+                                       value="@(form.IdFornecedor?.ToString() ?? "")"
+                                       readonly />
+                            </div>
+
+                            <div class="field">
+                                <label>Fornecedor <span>*</span></label>
+                                <LookupField Value="@FornecedorSelecionado"
+                                             OnSearch="AbrirConsultaFornecedores" />
+                                <ValidationMessage For="@(() => form.IdFornecedor)" />
+                            </div>
+                        </div>
+
+                        <div class="form-grid" style="--cols: 160px minmax(160px, 1fr) minmax(220px, 1.5fr) auto">
+                            <div class="field">
+                                <label>Data de emissão <span>*</span></label>
+                                <DatePicker Value="@form.DataEmissao"
+                                            ValueChanged="AoMudarDataEmissao"
+                                            MaxDate="@DateTime.Today"
+                                            CssClass="form-input" />
+                            </div>
+
+                            <div class="field">
+                                <label>Valor original (total) <span>*</span></label>
+                                <InputNumero TValue="decimal"
+                                             class="form-input"
+                                             @bind-Value="form.ValorOriginal"
+                                             min="0.01"
+                                             step="any" />
+                            </div>
+
+                            <div class="field">
+                                <label>Condição de pagamento <span>*</span></label>
+                                <LookupField Value="@CondicaoSelecionada"
+                                             OnSearch="AbrirConsultaCondicoes" />
+                                <ValidationMessage For="@(() => form.IdCondicaoPagamento)" />
+                            </div>
+
+                            <div class="field">
+                                <label>&nbsp;</label>
+                                <button type="button" class="btn-primary" @onclick="GerarParcelasAsync" disabled="@gerandoParcelas">
+                                    @(gerandoParcelas ? "Gerando..." : "Gerar parcelas")
+                                </button>
+                            </div>
+                        </div>
+
+                        @if (parcelasGeradas.Count > 0)
+                        {
+                            <div class="form-section">
+                                <div class="section-heading">
+                                    <h3>Parcelas geradas</h3>
+                                    <span class="text-muted">@parcelasGeradas.Count parcela(s)</span>
+                                </div>
+
+                                <div class="table-scroll">
+                                    <table class="data-table">
+                                        <thead>
+                                            <tr>
+                                                <th class="text-right">Parcela</th>
+                                                <th>Vencimento</th>
+                                                <th class="text-right">Valor</th>
+                                                <th>Forma de pagamento</th>
+                                            </tr>
+                                        </thead>
+                                        <tbody>
+                                            @foreach (var parcela in parcelasGeradas)
+                                            {
+                                                <tr @key="parcela.NumeroParcela">
+                                                    <td class="text-right mono">@parcela.NumeroParcela</td>
+                                                    <td>
+                                                        <DatePicker Value="@parcela.DataVencimento"
+                                                                    ValueChanged="@((DateTime? valor) => AoMudarVencimentoParcela(parcela, valor))"
+                                                                    CssClass="form-input" />
+                                                    </td>
+                                                    <td>
+                                                        <InputNumero TValue="decimal"
+                                                                     class="form-input text-right"
+                                                                     @bind-Value="parcela.Valor"
+                                                                     min="0.01"
+                                                                     step="any" />
+                                                    </td>
+                                                    <td>
+                                                        <select class="form-input" @bind="parcela.IdFormaPagamento">
+                                                            <option value="">Selecione...</option>
+                                                            @foreach (var forma in formasPagamento)
+                                                            {
+                                                                <option value="@forma.IdFormaPagamento">@forma.FormaPagamento</option>
+                                                            }
+                                                        </select>
+                                                    </td>
+                                                </tr>
+                                            }
+                                        </tbody>
+                                        <tfoot>
+                                            <tr>
+                                                <td colspan="2" class="text-right"><strong>Total das parcelas</strong></td>
+                                                <td class="text-right mono"><strong>@TotalParcelasGeradas.ToString("C2", Br)</strong></td>
+                                                <td></td>
+                                            </tr>
+                                        </tfoot>
+                                    </table>
+                                </div>
+
+                                @if (Math.Round(TotalParcelasGeradas, 2, MidpointRounding.AwayFromZero) != Math.Round(form.ValorOriginal, 2, MidpointRounding.AwayFromZero))
+                                {
+                                    <div class="form-hint">
+                                        A soma das parcelas deve ser igual ao valor original:
+                                        @form.ValorOriginal.ToString("C2", Br).
+                                    </div>
+                                }
+                            </div>
+                        }
+
+                        <div class="form-grid" style="--cols: 1fr">
+                            <div class="field">
+                                <label>Observações</label>
+                                <InputUpper class="form-input" @bind-Value="form.Observacoes" maxlength="500" rows="3" />
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </ChildContent>
+            <FooterContent>
+                <button type="button" class="btn-secondary" @onclick="TentarFechar" disabled="@salvando">Cancelar</button>
+                <button type="submit" class="btn-primary" disabled="@salvando">
+                    @(salvando ? "Salvando..." : "Cadastrar")
+                </button>
+            </FooterContent>
+        </ModalShell>
+    </EditForm>
+}
+
+@if (consultaFornecedoresAberta)
+{
+    <FornecedorLookup OnSelect="SelecionarFornecedor"
+                      OnClose="FecharConsultaFornecedores" />
+}
+
+@if (consultaCondicoesAberta)
+{
+    <CondicaoPagamentoLookup OnSelect="SelecionarCondicao"
+                             OnClose="FecharConsultaCondicoes" />
+}
+
+@if (contaPagamento is not null)
+{
+    <ModalKeys OnEscape="FecharPagamento" OnEnter="ConfirmarPagamentoAsync" />
+    <ModalShell Title="Registrar pagamento"
+                OnRequestClose="FecharPagamento">
+        <ChildContent>
+            <div class="form-stack">
+                <div class="form-grid" style="--cols: 1fr 1fr">
+                    <div class="field">
+                        <label>Nota</label>
+                        <input class="form-input readonly-field"
+                               value="@($"{contaPagamento.NotaNumero}/{contaPagamento.NotaModelo}-{contaPagamento.NotaSerie}")"
+                               readonly />
+                    </div>
+                    <div class="field">
+                        <label>Parcela</label>
+                        <input class="form-input readonly-field"
+                               value="@($"{contaPagamento.NumeroParcela}/{contaPagamento.TotalParcelas}")"
+                               readonly />
+                    </div>
+                </div>
+
+                <div class="form-grid" style="--cols: 1fr 1fr">
+                    <div class="field">
+                        <label>Valor original</label>
+                        <input class="form-input readonly-field"
+                               value="@contaPagamento.ValorOriginal.ToString("C2", Br)"
+                               readonly />
+                    </div>
+                    <div class="field">
+                        <label>Vencimento</label>
+                        <input class="form-input readonly-field"
+                               value="@contaPagamento.DataVencimento.ToString("dd/MM/yyyy")"
+                               readonly />
+                    </div>
+                </div>
+
+                <div class="form-grid" style="--cols: 1fr 1fr">
+                    <div class="field">
+                        <label>Data do pagamento <span>*</span></label>
+                        <DatePicker Value="@pagamento.DataPagamento"
+                                    ValueChanged="AoMudarDataPagamento"
+                                    MaxDate="@DateTime.Today"
+                                    MinDate="@contaPagamento.DataEmissao"
+                                    CssClass="form-input" />
+                    </div>
+                    <div class="field">
+                        <label>Forma de pagamento <span>*</span></label>
+                        <select class="form-input" @bind="pagamento.IdFormaPagamento">
+                            <option value="">Selecione...</option>
+                            @foreach (var forma in formasPagamento)
+                            {
+                                <option value="@forma.IdFormaPagamento">@forma.FormaPagamento</option>
+                            }
+                        </select>
+                    </div>
+                </div>
+
+                <div class="payment-summary">
+                    <div>
+                        <span>Valor a pagar</span>
+                        <strong>@ValorCalculado.ToString("C2", Br)</strong>
+                    </div>
+                    <p>Valor original − desconto + juros + multa.</p>
+                </div>
+            </div>
+        </ChildContent>
+        <FooterContent>
+            <button type="button" class="btn-secondary" @onclick="FecharPagamento" disabled="@salvando">Voltar</button>
+            <button type="button" class="btn-primary" @onclick="ConfirmarPagamentoAsync" disabled="@salvando">
+                @(salvando ? "Registrando..." : "Confirmar pagamento")
+            </button>
+        </FooterContent>
+    </ModalShell>
+}
+
+@if (contaCancelamento is not null)
+{
+    <ModalKeys OnEscape="FecharCancelamento" />
+    <ModalShell Title="Cancelar conta a pagar"
+                OnRequestClose="FecharCancelamento">
+        <ChildContent>
+            <p>
+                Deseja cancelar todas as parcelas da nota
+                <strong>@contaCancelamento.NotaNumero/@contaCancelamento.NotaModelo-@contaCancelamento.NotaSerie</strong>?
+            </p>
+            <p class="form-hint">A operação não poderá ser realizada se alguma parcela já tiver sido paga.</p>
+        </ChildContent>
+        <FooterContent>
+            <button type="button" class="btn-secondary" @onclick="FecharCancelamento" disabled="@salvando">Voltar</button>
+            <button type="button" class="btn-danger" @onclick="ConfirmarCancelamentoAsync" disabled="@salvando">
+                @(salvando ? "Cancelando..." : "Confirmar cancelamento")
+            </button>
+        </FooterContent>
+    </ModalShell>
+}
+
+<ToastMessage Message="@MensagemToast"
+              IsError="@(!ToastSucesso)"
+              OnClose="FecharToast" />
+
+@code {
+    private static readonly CultureInfo Br = CultureInfo.GetCultureInfo("pt-BR");
+
+    private List<ContasPagarAvulsa>? todas;
+    private List<Fornecedores> fornecedores = [];
+    private List<FormasPagamento> formasPagamento = [];
+
+    private FormConta form = new();
+    private List<ParcelaGerada> parcelasGeradas = [];
+
+    private string filtro = "";
+    private string filtroFornecedor = "";
+    private string filtroSituacao = "";
+    private DateTime? filtroVencimentoInicial;
+    private DateTime? filtroVencimentoFinal;
+
+    private bool carregando = true;
+    private bool mostrandoForm;
+    private bool salvando;
+    private bool gerandoParcelas;
+    private bool consultaFornecedoresAberta;
+    private bool consultaCondicoesAberta;
+
+    private ContasPagarAvulsa? contaPagamento;
+    private ContasPagarAvulsa? contaCancelamento;
+    private FormPagamento pagamento = new();
+
+    private string FornecedorSelecionado =>
+        fornecedores.FirstOrDefault(f => f.IdFornecedor == form.IdFornecedor)?.Fornecedor
+        ?? (form.IdFornecedor.HasValue ? $"Fornecedor #{form.IdFornecedor}" : "");
+
+    private string CondicaoSelecionada =>
+        condicaoAtual?.CondicaoPagamento ?? "";
+
+    private CondicaoPagamentos? condicaoAtual;
+
+    private decimal TotalParcelasGeradas => parcelasGeradas.Sum(p => p.Valor);
+
+    private decimal TotalEmAberto =>
+        (todas ?? []).Where(c => SituacaoDe(c) is "PENDENTE" or "PARCIAL" or "VENCIDA")
+            .Sum(c => Math.Max(0, c.ValorTotal - c.ValorPago));
+
+    private decimal ValorCalculado => contaPagamento is null
+        ? 0
+        : Math.Round(contaPagamento.ValorOriginal - DescontoCalculado + JurosCalculados + MultaCalculada, 2, MidpointRounding.AwayFromZero);
+
+    private decimal DescontoCalculado => contaPagamento is null || pagamento.DataPagamento.Date > contaPagamento.DataVencimento.Date
+        ? 0
+        : Math.Round(contaPagamento.ValorOriginal * contaPagamento.PercentualDesconto / 100m, 2, MidpointRounding.AwayFromZero);
+
+    private decimal JurosCalculados
+    {
+        get
+        {
+            if (contaPagamento is null || pagamento.DataPagamento.Date <= contaPagamento.DataVencimento.Date) return 0;
+            var dias = (pagamento.DataPagamento.Date - contaPagamento.DataVencimento.Date).Days;
+            return Math.Round(contaPagamento.ValorOriginal * contaPagamento.PercentualJuros / 100m * dias / 30m, 2, MidpointRounding.AwayFromZero);
+        }
+    }
+
+    private decimal MultaCalculada => contaPagamento is null || pagamento.DataPagamento.Date <= contaPagamento.DataVencimento.Date
+        ? 0
+        : Math.Round(contaPagamento.ValorOriginal * contaPagamento.PercentualMulta / 100m, 2, MidpointRounding.AwayFromZero);
+
+    private bool FiltrosAtivos =>
+        !string.IsNullOrWhiteSpace(filtro) ||
+        !string.IsNullOrWhiteSpace(filtroFornecedor) ||
+        !string.IsNullOrWhiteSpace(filtroSituacao) ||
+        filtroVencimentoInicial.HasValue ||
+        filtroVencimentoFinal.HasValue;
+
+    private List<ContasPagarAvulsa> Filtrados
+    {
+        get
+        {
+            if (todas is null) return [];
+
+            var termo = filtro.Trim();
+
+            return todas.Where(conta =>
+            {
+                var situacao = SituacaoDe(conta);
+                var texto = $"{conta.NotaNumero} {conta.NotaModelo} {conta.NotaSerie} {conta.IdFornecedor} {conta.Fornecedor?.Fornecedor} {conta.NumeroParcela} {conta.TotalParcelas} {situacao}";
+
+                if (termo.Length > 0 && !texto.Contains(termo, StringComparison.OrdinalIgnoreCase)) return false;
+                if (filtroFornecedor.Length > 0 && conta.IdFornecedor.ToString() != filtroFornecedor) return false;
+                if (filtroSituacao.Length > 0 && situacao != filtroSituacao) return false;
+                if (filtroVencimentoInicial.HasValue && conta.DataVencimento.Date < filtroVencimentoInicial.Value.Date) return false;
+                if (filtroVencimentoFinal.HasValue && conta.DataVencimento.Date > filtroVencimentoFinal.Value.Date) return false;
+
+                return true;
+            }).OrderBy(c => c.DataVencimento).ThenBy(c => c.NumeroParcela).ToList();
+        }
+    }
+
+    protected override async Task OnInitializedAsync()
+    {
+        await CarregarAsync();
+        await CarregarFornecedoresAsync();
+        await CarregarFormasPagamentoAsync();
+    }
+
+    private async Task CarregarAsync()
+    {
+        carregando = true;
+
+        try
+        {
+            todas = await ContasRepo.GetAllAsync();
+        }
+        catch (Exception ex)
+        {
+            Logger.LogError(ex, "Falha ao carregar contas a pagar avulsas");
+            todas ??= [];
+            MostrarToast("Não foi possível carregar as contas a pagar avulsas.", false);
+        }
+        finally
+        {
+            carregando = false;
+        }
+    }
+    private string NomeFornecedor(int idFornecedor)
+    {
+        return fornecedores.FirstOrDefault(f => f.IdFornecedor == idFornecedor)?.Fornecedor
+            ?? "Fornecedor não encontrado";
+    }
+
+    private async Task CarregarFornecedoresAsync()
+    {
+        try
+        {
+            fornecedores = (await FornecedoresRepo.ListarAsync())
+                .Where(f => f.Ativo == true)
+                .OrderBy(f => f.Fornecedor)
+                .ToList();
+        }
+        catch (Exception ex)
+        {
+            Logger.LogError(ex, "Falha ao carregar fornecedores");
+            MostrarToast("Não foi possível carregar os fornecedores.", false);
+        }
+    }
+
+    private async Task CarregarFormasPagamentoAsync()
+    {
+        try
+        {
+            formasPagamento = (await FormasRepo.ListarAsync())
+                .Where(f => f.Ativo == true)
+                .OrderBy(f => f.FormaPagamento)
+                .ToList();
+        }
+        catch (Exception ex)
+        {
+            Logger.LogError(ex, "Falha ao carregar formas de pagamento");
+            MostrarToast("Não foi possível carregar as formas de pagamento.", false);
+        }
+    }
+
+    private void AbrirNova()
+    {
+        if (SemPermissao(ModulosSistema.ContasPagarAvulsa, Acao.Incluir)) return;
+        form = new FormConta { DataEmissao = DateTime.Today };
+        parcelasGeradas = [];
+        condicaoAtual = null;
+        mostrandoForm = true;
+    }
+
+    private async Task GerarParcelasAsync()
+    {
+        if (gerandoParcelas) return;
+
+        if (form.IdFornecedor is null or <= 0)
+        {
+            MostrarToast("Selecione o fornecedor.", false);
+            return;
+        }
+
+        if (form.IdCondicaoPagamento is null or <= 0)
+        {
+            MostrarToast("Selecione a condição de pagamento.", false);
+            return;
+        }
+
+        if (form.ValorOriginal <= 0)
+        {
+            MostrarToast("Informe um valor original maior que zero.", false);
+            return;
+        }
+
+        if (form.DataEmissao == default)
+        {
+            MostrarToast("Informe a data de emissão.", false);
+            return;
+        }
+
+        form.ValorOriginal = Math.Round(form.ValorOriginal, 2, MidpointRounding.AwayFromZero);
+
+        gerandoParcelas = true;
+
+        try
+        {
+            condicaoAtual = await CondicoesRepo.ObterAsync(form.IdCondicaoPagamento.Value);
+
+            if (condicaoAtual is null)
+            {
+                MostrarToast("A condição de pagamento selecionada não foi encontrada.", false);
+                return;
+            }
+
+            if (condicaoAtual.Parcelas is null || condicaoAtual.Parcelas.Count == 0)
+            {
+                MostrarToast("A condição de pagamento não possui parcelas cadastradas.", false);
+                return;
+            }
+
+            var condicaoParcelas = condicaoAtual.Parcelas
+                .OrderBy(p => p.NumeroParcela)
+                .ToList();
+
+            if (condicaoParcelas.Any(p => p.Percentual <= 0))
+            {
+                MostrarToast("Todos os percentuais das parcelas devem ser maiores que zero.", false);
+                return;
+            }
+
+            if (Math.Round(condicaoParcelas.Sum(p => p.Percentual), 2, MidpointRounding.AwayFromZero) != 100m)
+            {
+                MostrarToast("A soma dos percentuais da condição de pagamento deve ser 100%.", false);
+                return;
+            }
+
+            if (condicaoParcelas.Count > form.ValorOriginal * 100m)
+            {
+                MostrarToast("O valor original é insuficiente para gerar parcelas de pelo menos R$ 0,01.", false);
+                return;
+            }
+
+            parcelasGeradas = [];
+
+            // Arredonda para baixo e a última parcela fecha o total (Utils/Parcelamento, igual às notas).
+            var valores = Parcelamento.Dividir(form.ValorOriginal, condicaoParcelas.Select(p => p.Percentual).ToList());
+
+            for (var indice = 0; indice < condicaoParcelas.Count; indice++)
+            {
+                var condicaoParcela = condicaoParcelas[indice];
+                var valorParcela = valores[indice];
+
+                parcelasGeradas.Add(new ParcelaGerada
+                {
+                    NumeroParcela = condicaoParcela.NumeroParcela,
+                    DataVencimento = form.DataEmissao.Date.AddDays(condicaoParcela.Dias),
+                    Valor = valorParcela,
+                    IdFormaPagamento = condicaoParcela.IdFormaPagamento
+                });
+
+            }
+
+            if (parcelasGeradas.Any(p => p.Valor <= 0))
+            {
+                parcelasGeradas = [];
+                MostrarToast("Não foi possível distribuir o valor entre as parcelas. Confira a condição de pagamento.", false);
+                return;
+            }
+
+            MostrarToast("Parcelas geradas. Confira os vencimentos e valores antes de salvar.", true);
+        }
+        catch (Exception ex)
+        {
+            Logger.LogError(ex, "Falha ao gerar parcelas da condição {IdCondicao}", form.IdCondicaoPagamento);
+            MostrarToast("Não foi possível gerar as parcelas da condição de pagamento.", false);
+        }
+        finally
+        {
+            gerandoParcelas = false;
+        }
+    }
+
+    private async Task SalvarAsync()
+    {
+        if (SemPermissao(ModulosSistema.ContasPagarAvulsa, Acao.Incluir)) return;
+        if (salvando) return;
+
+        if (form.IdFornecedor is null or <= 0)
+        {
+            MostrarToast("Selecione o fornecedor.", false);
+            return;
+        }
+
+        if (form.IdCondicaoPagamento is null or <= 0)
+        {
+            MostrarToast("Selecione a condição de pagamento.", false);
+            return;
+        }
+
+        if (string.IsNullOrWhiteSpace(form.NotaNumero) ||
+            string.IsNullOrWhiteSpace(form.NotaModelo) ||
+            string.IsNullOrWhiteSpace(form.NotaSerie))
+        {
+            MostrarToast("Informe o número, modelo e série da nota.", false);
+            return;
+        }
+
+        if (form.DataEmissao == default || form.DataEmissao.Date > DateTime.Today)
+        {
+            MostrarToast("Informe uma data de emissão válida, que não seja futura.", false);
+            return;
+        }
+
+        if (form.ValorOriginal <= 0)
+        {
+            MostrarToast("O valor original deve ser maior que zero.", false);
+            return;
+        }
+
+        form.ValorOriginal = Math.Round(form.ValorOriginal, 2, MidpointRounding.AwayFromZero);
+
+        if (parcelasGeradas.Count == 0)
+        {
+            MostrarToast("Clique em Gerar parcelas antes de cadastrar.", false);
+            return;
+        }
+
+        if (parcelasGeradas.Any(p => p.Valor <= 0))
+        {
+            MostrarToast("O valor de cada parcela deve ser maior que zero.", false);
+            return;
+        }
+
+        if (parcelasGeradas.Any(p => p.Valor != Math.Round(p.Valor, 2, MidpointRounding.AwayFromZero)))
+        {
+            MostrarToast("Os valores das parcelas devem ter no máximo duas casas decimais.", false);
+            return;
+        }
+
+        if (parcelasGeradas.Any(p => p.IdFormaPagamento is null or <= 0))
+        {
+            MostrarToast("Selecione a forma de pagamento de todas as parcelas.", false);
+            return;
+        }
+
+        if (parcelasGeradas.Any(p => p.DataVencimento.Date < form.DataEmissao.Date))
+        {
+            MostrarToast("Nenhum vencimento pode ser anterior à data de emissão.", false);
+            return;
+        }
+
+        if (Math.Round(TotalParcelasGeradas, 2, MidpointRounding.AwayFromZero) != form.ValorOriginal)
+        {
+            MostrarToast("A soma das parcelas deve ser exatamente igual ao valor original.", false);
+            return;
+        }
+
+        salvando = true;
+
+        try
+        {
+            var existentes = todas ?? [];
+            var notaDuplicada = existentes.Any(c =>
+                c.NotaNumero == form.NotaNumero.Trim() &&
+                c.NotaModelo == form.NotaModelo.Trim() &&
+                c.NotaSerie == form.NotaSerie.Trim() &&
+                c.IdFornecedor == form.IdFornecedor.Value);
+
+            if (notaDuplicada)
+            {
+                MostrarToast("Já existe uma conta cadastrada para essa nota e fornecedor.", false);
+                return;
+            }
+
+            // Todas as parcelas numa transação só: ou grava a conta inteira, ou nenhuma parcela.
+            var contas = parcelasGeradas.Select(parcela => new ContasPagarAvulsa
+                {
+                    NotaNumero = form.NotaNumero.Trim(),
+                    NotaModelo = form.NotaModelo.Trim(),
+                    NotaSerie = form.NotaSerie.Trim(),
+                    IdFornecedor = form.IdFornecedor.Value,
+                    NumeroParcela = parcela.NumeroParcela,
+                    TotalParcelas = parcelasGeradas.Count,
+                    ValorOriginal = parcela.Valor,
+                    ValorTotal = parcela.Valor,
+                    ValorPago = 0,
+                    ValorJuros = 0,
+                    ValorMulta = 0,
+                    ValorDesconto = 0,
+                    PercentualJuros = condicaoAtual?.PercentualJuro ?? 0,
+                    PercentualMulta = condicaoAtual?.PercentualMulta ?? 0,
+                    PercentualDesconto = condicaoAtual?.PercentualDesconto ?? 0,
+                    DataEmissao = form.DataEmissao.Date,
+                    DataVencimento = parcela.DataVencimento.Date,
+                    DataPagamento = null,
+                    IdFormaPagamento = parcela.IdFormaPagamento,
+                    IdCondicaoPagamento = form.IdCondicaoPagamento.Value,
+                    Situacao = "PENDENTE",
+                    Observacoes = string.IsNullOrWhiteSpace(form.Observacoes) ? null : form.Observacoes.Trim()
+                }).ToList();
+
+            await ContasRepo.CreateManyAsync(contas);
+
+            mostrandoForm = false;
+            MostrarToast("Conta a pagar avulsa cadastrada com sucesso.", true);
+            await CarregarAsync();
+        }
+        catch (InvalidOperationException ex)
+        {
+            MostrarToast(ex.Message, false);
+        }
+        catch (PostgresException ex) when (ex.SqlState == "23505")
+        {
+            MostrarToast("Já existe uma conta cadastrada para essa nota e fornecedor.", false);
+            await CarregarAsync();
+        }
+        catch (PostgresException ex) when (ex.SqlState == "23503")
+        {
+            MostrarToast("O fornecedor, a condição ou uma das formas de pagamento não existe mais no cadastro.", false);
+        }
+        catch (PostgresException ex) when (ex.SqlState == "22001")
+        {
+            MostrarToast("Um dos campos excede o limite de caracteres permitido.", false);
+        }
+        catch (Exception ex)
+        {
+            Logger.LogError(ex, "Falha ao cadastrar conta a pagar avulsa");
+            MostrarToast("Não foi possível cadastrar a conta. Nenhuma parcela foi gravada; tente novamente.", false);
+        }
+        finally
+        {
+            salvando = false;
+        }
+    }
+
+    private void AoMudarDataEmissao(DateTime? valor)
+    {
+        if (valor.HasValue)
+            form.DataEmissao = valor.Value;
+    }
+
+    private void AoMudarVencimentoParcela(ParcelaGerada parcela, DateTime? valor)
+    {
+        if (valor.HasValue)
+            parcela.DataVencimento = valor.Value;
+    }
+
+    private void AoMudarDataPagamento(DateTime? valor)
+    {
+        if (valor.HasValue)
+            pagamento.DataPagamento = valor.Value;
+    }
+
+    private void AbrirConsultaFornecedores() => consultaFornecedoresAberta = true;
+
+    private void FecharConsultaFornecedores() => consultaFornecedoresAberta = false;
+
+    private void SelecionarFornecedor(Fornecedores fornecedor)
+    {
+        if (fornecedor is null) return;
+
+        form.IdFornecedor = fornecedor.IdFornecedor;
+
+        if (fornecedor.IdCondicaoPagamento is > 0)
+            form.IdCondicaoPagamento = fornecedor.IdCondicaoPagamento.Value;
+
+        condicaoAtual = null;
+        parcelasGeradas = [];
+        consultaFornecedoresAberta = false;
+    }
+
+    private void AbrirConsultaCondicoes() => consultaCondicoesAberta = true;
+
+    private void FecharConsultaCondicoes() => consultaCondicoesAberta = false;
+
+    private void SelecionarCondicao(CondicaoPagamentos condicao)
+    {
+        if (condicao is null) return;
+
+        form.IdCondicaoPagamento = condicao.IdCondicaoPagamento;
+        condicaoAtual = condicao;
+        parcelasGeradas = [];
+        consultaCondicoesAberta = false;
+    }
+
+    private void TentarFechar()
+    {
+        if (salvando) return;
+
+        mostrandoForm = false;
+        parcelasGeradas = [];
+        condicaoAtual = null;
+    }
+
+    private void AbrirPagamento(ContasPagarAvulsa conta)
+    {
+        if (SemPermissao(ModulosSistema.ContasPagarAvulsa, Acao.Editar)) return;
+        if (SituacaoDe(conta) == "PAGA" || SituacaoDe(conta) == "CANCELADA")
+        {
+            MostrarToast("Esta parcela não pode receber outro pagamento.", false);
+            return;
+        }
+
+        contaPagamento = conta;
+        pagamento = new FormPagamento
+        {
+            DataPagamento = DateTime.Today,
+            IdFormaPagamento = conta.IdFormaPagamento?.ToString() ?? ""
+        };
+    }
+
+    private void FecharPagamento()
+    {
+        if (salvando) return;
+        contaPagamento = null;
+    }
+
+    private async Task ConfirmarPagamentoAsync()
+    {
+        if (SemPermissao(ModulosSistema.ContasPagarAvulsa, Acao.Editar)) return;
+        if (contaPagamento is null || salvando) return;
+
+        if (pagamento.DataPagamento.Date > DateTime.Today)
+        {
+            MostrarToast("A data do pagamento não pode ser futura.", false);
+            return;
+        }
+
+        if (pagamento.DataPagamento.Date < contaPagamento.DataEmissao.Date)
+        {
+            MostrarToast("A data do pagamento não pode ser anterior à emissão.", false);
+            return;
+        }
+
+        if (!int.TryParse(pagamento.IdFormaPagamento, out var idForma))
+        {
+            MostrarToast("Selecione a forma de pagamento.", false);
+            return;
+        }
+
+        if (ValorCalculado <= 0)
+        {
+            MostrarToast("O valor final do pagamento deve ser maior que zero.", false);
+            return;
+        }
+
+        salvando = true;
+
+        try
+        {
+            await ContasRepo.PagarAsync(
+                contaPagamento.NotaNumero,
+                contaPagamento.NotaModelo,
+                contaPagamento.NotaSerie,
+                contaPagamento.IdFornecedor,
+                contaPagamento.NumeroParcela,
+                pagamento.DataPagamento,
+                idForma);
+
+            contaPagamento = null;
+            MostrarToast("Pagamento registrado com sucesso.", true);
+            await CarregarAsync();
+        }
+        catch (InvalidOperationException ex)
+        {
+            MostrarToast(ex.Message, false);
+        }
+        catch (Exception ex)
+        {
+            Logger.LogError(ex, "Falha ao registrar pagamento da conta avulsa");
+            MostrarToast("Não foi possível registrar o pagamento.", false);
+        }
+        finally
+        {
+            salvando = false;
+        }
+    }
+
+    private void SolicitarCancelamento(ContasPagarAvulsa conta)
+    {
+        if (SemPermissao(ModulosSistema.ContasPagarAvulsa, Acao.Cancelar)) return;
+        var parcelas = (todas ?? []).Where(c =>
+            c.NotaNumero == conta.NotaNumero &&
+            c.NotaModelo == conta.NotaModelo &&
+            c.NotaSerie == conta.NotaSerie &&
+            c.IdFornecedor == conta.IdFornecedor).ToList();
+
+        if (parcelas.Any(c => SituacaoDe(c) == "PAGA" || c.ValorPago > 0))
+        {
+            MostrarToast("Não é possível cancelar: existe parcela paga nesta conta.", false);
+            return;
+        }
+
+        contaCancelamento = conta;
+    }
+
+    private void FecharCancelamento()
+    {
+        if (salvando) return;
+        contaCancelamento = null;
+    }
+
+    private async Task ConfirmarCancelamentoAsync()
+    {
+        if (SemPermissao(ModulosSistema.ContasPagarAvulsa, Acao.Cancelar)) return;
+        if (contaCancelamento is null || salvando) return;
+
+        salvando = true;
+
+        try
+        {
+            await ContasRepo.CancelarAsync(
+                contaCancelamento.NotaNumero,
+                contaCancelamento.NotaModelo,
+                contaCancelamento.NotaSerie,
+                contaCancelamento.IdFornecedor);
+
+            contaCancelamento = null;
+            MostrarToast("Conta cancelada com sucesso.", true);
+            await CarregarAsync();
+        }
+        catch (InvalidOperationException ex)
+        {
+            MostrarToast(ex.Message, false);
+        }
+        catch (Exception ex)
+        {
+            Logger.LogError(ex, "Falha ao cancelar a conta avulsa");
+            MostrarToast("Não foi possível cancelar a conta.", false);
+        }
+        finally
+        {
+            salvando = false;
+        }
+    }
+
+    private void LimparFiltros()
+    {
+        filtro = "";
+        filtroFornecedor = "";
+        filtroSituacao = "";
+        filtroVencimentoInicial = null;
+        filtroVencimentoFinal = null;
+    }
+
+    private static string ChaveDe(ContasPagarAvulsa conta) =>
+        $"{conta.NotaNumero}|{conta.NotaModelo}|{conta.NotaSerie}|{conta.IdFornecedor}|{conta.NumeroParcela}";
+
+    private static string SituacaoDe(ContasPagarAvulsa conta)
+    {
+        if (string.Equals(conta.Situacao, "CANCELADA", StringComparison.OrdinalIgnoreCase))
+            return "CANCELADA";
+
+        if (string.Equals(conta.Situacao, "PAGA", StringComparison.OrdinalIgnoreCase) ||
+            (conta.ValorOriginal > 0 && conta.ValorPago >= conta.ValorOriginal))
+            return "PAGA";
+
+        if (string.Equals(conta.Situacao, "PARCIAL", StringComparison.OrdinalIgnoreCase) ||
+            (conta.ValorPago > 0 && conta.ValorPago < conta.ValorOriginal))
+            return "PARCIAL";
+
+        if (conta.DataVencimento.Date < DateTime.Today)
+            return "VENCIDA";
+
+        return "PENDENTE";
+    }
+
+    private static string RotuloSituacao(string situacao) => situacao switch
+    {
+        "PENDENTE" => "Pendente",
+        "PARCIAL" => "Parcial",
+        "PAGA" => "Paga",
+        "VENCIDA" => "Vencida",
+        "CANCELADA" => "Cancelada",
+        _ => situacao
+    };
+
+    private static string ClasseSituacao(string situacao) => situacao switch
+    {
+        "PAGA" => "status-active",
+        "CANCELADA" => "status-inactive",
+        "VENCIDA" => "status-danger",
+        "PARCIAL" => "status-warning",
+        _ => "status-pending"
+    };
+
+    private sealed class FormConta
+    {
+        [System.ComponentModel.DataAnnotations.Required(ErrorMessage = "Informe o número da nota.")]
+        public string NotaNumero { get; set; } = "";
+
+        [System.ComponentModel.DataAnnotations.Required(ErrorMessage = "Informe o modelo.")]
+        public string NotaModelo { get; set; } = "";
+
+        [System.ComponentModel.DataAnnotations.Required(ErrorMessage = "Informe a série.")]
+        public string NotaSerie { get; set; } = "";
+
+        public int? IdFornecedor { get; set; }
+        public int? IdCondicaoPagamento { get; set; }
+        public DateTime DataEmissao { get; set; } = DateTime.Today;
+        public decimal ValorOriginal { get; set; }
+        public string? Observacoes { get; set; }
+    }
+
+    private sealed class ParcelaGerada
+    {
+        public int NumeroParcela { get; set; }
+        public DateTime DataVencimento { get; set; }
+        public decimal Valor { get; set; }
+        public int? IdFormaPagamento { get; set; }
+    }
+
+    private sealed class FormPagamento
+    {
+        public DateTime DataPagamento { get; set; } = DateTime.Today;
+        public string IdFormaPagamento { get; set; } = "";
+    }
+}

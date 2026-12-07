@@ -1,0 +1,127 @@
+﻿@inherits LookupBase
+@using SistemaKaneko.Models
+@using SistemaKaneko.Data
+@using SistemaKaneko.Components.Pages.Servicos
+@inject CategoriasServicoRepository CategoriasServicoRepo
+@inject ILogger<CategoriaServicoLookup> Logger
+
+<LookupModal Titulo="Consulta de Categoria de Serviço"
+             Subtitulo="@Subtitulo"
+             OnFechar="Fechar"
+             @bind-Pesquisa="pesquisa"
+             Placeholder="Pesquisar categoria..."
+             Itens="@Filtrados"
+             Carregando="@carregando"
+             TextoCarregando="Carregando categorias..."
+             TituloVazio="Nenhuma categoria encontrada">
+    <Acoes>
+        @if (PermitirCadastro && Pode(ModulosSistema.CategoriasServico, Acao.Incluir))
+        {
+            <button type="button" class="btn-primary btn-small" @onclick="AbrirCadastro">+ Nova categoria</button>
+        }
+    </Acoes>
+    <Cabecalho>
+        <tr>
+            <th class="text-right">Cód.</th>
+            <th>Categoria</th>
+            <th>Situação</th>
+            <th></th>
+        </tr>
+    </Cabecalho>
+    <Linha Context="c">
+        <tr @key="c.IdCategoriaServico">
+            <td class="text-right mono">@c.IdCategoriaServico</td>
+            <td class="cell-name">@(c.CategoriaServico ?? "—")</td>
+            <td><StatusBadge Ativo="@c.Ativo" /></td>
+            <td class="text-right">
+                <button type="button" class="btn-action btn-select"
+                        disabled="@(c.Ativo != true)"
+                        @onclick="() => Selecionar(c)">
+                    Selecionar
+                </button>
+            </td>
+        </tr>
+    </Linha>
+</LookupModal>
+
+@if (cadastrando)
+{
+    <CadastroEmbutido>
+        <CategoriasServicoPagina Embutido="true" OnCadastrado="CadastradoAsync" OnFechado="() => cadastrando = false" />
+    </CadastroEmbutido>
+}
+
+<ToastMessage Message="@MensagemToast" IsError="@(!ToastSucesso)" OnClose="FecharToast" />
+
+@code {
+    [Parameter] public EventCallback<CategoriasServico> OnSelect { get; set; }
+    [Parameter] public EventCallback OnClose { get; set; }
+
+    // Exibe o botão "+ Nova categoria" (abre o cadastro completo).
+    [Parameter] public bool PermitirCadastro { get; set; } = true;
+
+    [Parameter] public string Subtitulo { get; set; } = "Selecione a categoria";
+
+    private List<CategoriasServico> categorias = [];
+
+    private string pesquisa = "";
+
+    private bool carregando = true;
+    private bool cadastrando;
+
+    private List<CategoriasServico> Filtrados
+    {
+        get
+        {
+            var f = (pesquisa ?? "").Trim();
+
+            return categorias
+                .Where(c => f.Length == 0 || $"{c.IdCategoriaServico} {c.CategoriaServico}"
+                    .Contains(f, StringComparison.OrdinalIgnoreCase))
+                .OrderBy(c => c.CategoriaServico ?? "")
+                .ToList();
+        }
+    }
+
+    protected override async Task OnInitializedAsync() => await CarregarAsync();
+
+    private async Task CarregarAsync()
+    {
+        carregando = true;
+        try
+        {
+            var resultado = await CategoriasServicoRepo.ListarAsync();
+            categorias = resultado?.ToList() ?? [];
+        }
+        catch (Exception ex)
+        {
+            Logger.LogError(ex, "Falha ao listar categorias");
+            categorias = [];
+            MostrarToast("Não foi possível carregar as categorias.", false);
+        }
+        finally
+        {
+            carregando = false;
+        }
+    }
+
+    private Task Fechar() => OnClose.InvokeAsync();
+
+    private Task Selecionar(CategoriasServico c) => OnSelect.InvokeAsync(c);
+
+    // ===== "+ Novo": cadastro completo (CategoriasServicoPagina embutida) =====
+
+    private void AbrirCadastro()
+    {
+        if (SemPermissao(ModulosSistema.CategoriasServico, Acao.Incluir)) return;
+        cadastrando = true;
+    }
+
+    private async Task CadastradoAsync(int id)
+    {
+        cadastrando = false;
+        await CarregarAsync();
+        var novo = categorias.FirstOrDefault(x => x.IdCategoriaServico == id);
+        await SelecionarCadastradoAsync(novo, novo?.Ativo, OnSelect);
+    }
+}

@@ -1,0 +1,453 @@
+﻿@page "/cidades"
+@attribute [Modulo(ModulosSistema.Cidades)]
+@attribute [Microsoft.AspNetCore.Authorization.Authorize]
+@inherits FormularioBase
+@using System.ComponentModel.DataAnnotations
+@using Microsoft.AspNetCore.Components.Forms
+@using Npgsql
+@using SistemaKaneko.Models
+@using SistemaKaneko.Data
+@using SistemaKaneko.Components
+@using SistemaKaneko.Components.LookUps
+@inject CidadesRepository CidadesRepo
+@inject EstadosRepository EstadosRepo
+@inject PaisesRepository PaisesRepo
+@inject ILogger<CidadesPagina> Logger
+
+@* Aberta pelo "+ Novo" de uma consulta (Embutido): só o formulário, sem a listagem. *@
+@if (!Embutido)
+{
+    <PageTitle>Cidades</PageTitle>
+
+    <div class="page-container">
+        <PageHeader Title="Cidades"
+                    Label="CADASTROS"
+                    Description="Consulta e gerenciamento de cidades">
+            <Action>
+                @if (Pode(ModulosSistema.Cidades, Acao.Incluir))
+                {
+                    <button type="button" class="btn-primary" @onclick="Novo">
+                        <span>+</span> Nova Cidade
+                    </button>
+                }
+            </Action>
+        </PageHeader>
+
+        <TabelaCadastro Itens="@Filtrados"
+                        @bind-Filtro="filtro"
+                        Placeholder="Pesquisar cidade, DDD, estado ou país..."
+                        Carregando="@carregando"
+                        TextoCarregando="Carregando cidades..."
+                        TituloVazio="Nenhuma cidade encontrada"
+                        DescricaoVazio="Cadastre uma nova cidade ou altere sua pesquisa.">
+            <Cabecalho>
+                <tr>
+                    <th class="text-right">Cód.</th>
+                    <th>Cidade</th>
+                    <th>DDD</th>
+                    <th>Estado</th>
+                    <th>UF</th>
+                    <th>País</th>
+                    <th>Situação</th>
+                    <th class="text-right">Ações</th>
+                </tr>
+            </Cabecalho>
+            <Linha Context="c">
+                @{
+                    var est = EstadoDe(c);
+                }
+                <tr @key="c.IdCidade">
+                    <td class="text-right mono">@c.IdCidade</td>
+                    <td class="cell-name">@(c.Cidade ?? "—")</td>
+                    <td>@(c.DDD ?? "—")</td>
+                    <td>@(est?.Estado ?? "—")</td>
+                    <td>@(est?.Uf ?? "—")</td>
+                    <td>@NomePais(est)</td>
+                    <td><StatusBadge Ativo="@c.Ativo" /></td>
+                    <td>
+                        <ActionButtons OnEdit="@(() => Editar(c))"
+                                       OnDelete="@(() => AbrirConfirmacao(c))"
+                                       PodeEditar="@Pode(ModulosSistema.Cidades, Acao.Editar)"
+                                       PodeExcluir="@Pode(ModulosSistema.Cidades, Acao.Deletar)" />
+                    </td>
+                </tr>
+            </Linha>
+            <Rodape>
+                <span>Total de cidades: <strong>@(todos?.Count ?? 0)</strong></span>
+            </Rodape>
+        </TabelaCadastro>
+    </div>
+}
+
+@* ===== 1. Formulário de cidade ===== *@
+@if (mostrandoForm)
+{
+    <EditForm @ref="editForm" Model="form" OnValidSubmit="SalvarAsync">
+        <DataAnnotationsValidator />
+        <ModalKeys OnEscape="TentarFechar" OnEnter="SalvarAsync" />
+        <ModalShell Title="@(form.IdCidade == 0 ? "Nova Cidade" : "Editar Cidade")"
+                    OnRequestClose="TentarFechar">
+            <HeaderContent>
+                <div class="modal-header-status">
+                    <span class="modal-badge @(form.IdCidade == 0 ? "badge-new" : "badge-edit")">
+                        @(form.IdCidade == 0 ? "INSERIR" : "ALTERAR")
+                    </span>
+                    <label class="modal-header-active">
+                        <InputCheckbox @bind-Value="form.Ativo" />
+                        <span>Ativo</span>
+                    </label>
+                </div>
+            </HeaderContent>
+            <ChildContent>
+                <div class="form-grid" style="--cols: 80px minmax(200px, 2fr) 90px minmax(260px, 3.5fr)">
+                    <div class="field">
+                        <label>Código</label>
+                        <InputNumero TValue="int" class="form-input readonly-field" style="text-align: right;" @bind-Value="form.IdCidade" readonly />
+                    </div>
+                    <div class="field">
+                        <label>Cidade <span>*</span></label>
+                        <InputUpper class="form-input" @bind-Value="form.Cidade" MaxLength="40" placeholder="" />
+                        <ValidationMessage For="@(() => form.Cidade)" />
+                    </div>
+                    <div class="field">
+                        <label>DDD</label>
+                        <InputUpper class="form-input" @bind-Value="form.DDD" MaxLength="3" />
+                        <ValidationMessage For="@(() => form.DDD)" />
+                    </div>
+                    <div class="field">
+                        <label>Estado <span>*</span></label>
+                        <LookupField Value="@EstadoSelecionado" OnSearch="AbrirConsultaEstados" />
+                        <ValidationMessage For="@(() => form.IdEstado)" />
+                    </div>
+                </div>
+            </ChildContent>
+            <FooterContent>
+                <button type="button" class="btn-secondary" @onclick="TentarFechar" disabled="@salvando">Cancelar</button>
+                <button type="submit" class="btn-primary" disabled="@salvando">
+                    @(salvando ? "Salvando..." : form.IdCidade == 0 ? "Cadastrar" : "Salvar alterações")
+                </button>
+            </FooterContent>
+        </ModalShell>
+    </EditForm>
+}
+
+@* ===== 2. Consulta de estados ===== *@
+@if (consultaEstadosAberta)
+{
+    <EstadoLookup OnSelect="SelecionarEstado"
+                  OnClose="FecharConsultaEstados"
+                  Subtitulo="Selecione o estado da cidade" />
+}
+
+@* ===== Confirmações ===== *@
+<ConfirmarDescarte Visivel="ConfirmandoDescarte" OnContinuar="ContinuarEditando" OnDescartar="DescartarAlteracoes" />
+
+@if (confirmandoExclusao is not null)
+{
+    <ModalKeys OnEscape="FecharConfirmacao" />
+    <ConfirmDialog Title="Excluir cidade?"
+                   Message="@($"Deseja realmente excluir a cidade {confirmandoExclusao.Cidade}? Essa operação não poderá ser desfeita.")"
+                   Icon="!"
+                   CancelText="Cancelar"
+                   ConfirmText="Excluir"
+                   BusyText="Excluindo..."
+                   Danger="true"
+                   Busy="@excluindo"
+                   OnCancel="FecharConfirmacao"
+                   OnConfirm="ExcluirAsync" />
+}
+
+<ToastMessage Message="@MensagemToast"
+              IsError="@(!ToastSucesso)"
+              OnClose="FecharToast" />
+
+@code {
+    private List<Cidades>? todos;
+    private List<Estados> estados = [];
+    private List<Paises> paises = [];
+
+    private FormCidade form = new();
+    private EditForm? editForm;
+
+    private string filtro = "";
+
+    private bool carregando = true;
+    private bool mostrandoForm;
+    private bool consultaEstadosAberta;
+    private bool salvando;
+    private bool excluindo;
+
+    private Cidades? confirmandoExclusao;
+
+    // ===== Listas e textos derivados =====
+
+    private List<Cidades> Filtrados
+    {
+        get
+        {
+            if (todos is null) return [];
+            var f = (filtro ?? "").Trim();
+            if (f.Length == 0) return todos;
+
+            return todos.Where(c =>
+            {
+                var est = EstadoDe(c);
+                return $"{c.IdCidade} {c.Cidade} {c.DDD} {est?.Estado} {est?.Uf} {NomePais(est)}"
+                    .Contains(f, StringComparison.OrdinalIgnoreCase);
+            }).ToList();
+        }
+    }
+
+    private Estados? EstadoDe(Cidades? c) =>
+        c is null ? null : (c.Estado ?? estados.FirstOrDefault(e => e.IdEstado == c.IdEstado));
+
+    private string NomePais(Estados? e) =>
+        e is null
+            ? "—"
+            : e.Pais?.Pais ?? paises.FirstOrDefault(p => p.IdPais == e.IdPais)?.Pais ?? "—";
+
+    private string EstadoSelecionado
+    {
+        get
+        {
+            var e = estados.FirstOrDefault(x => x.IdEstado == form.IdEstado);
+            return e is null ? "" : $"{e.Estado} ({e.Uf}) - {NomePais(e)}";
+        }
+    }
+
+    // ===== Carga =====
+
+    protected override async Task OnInitializedAsync()
+    {
+        await CarregarAsync();
+        if (Embutido) Novo();
+    }
+
+    private async Task CarregarAsync()
+    {
+        carregando = true;
+        try
+        {
+            var resultCidades = await CidadesRepo.ListarAsync();
+            todos = resultCidades?.ToList() ?? [];
+
+            var resultEstados = await EstadosRepo.ListarAsync();
+            estados = resultEstados?.ToList() ?? [];
+
+            var resultPaises = await PaisesRepo.ListarAsync();
+            paises = resultPaises?.ToList() ?? [];
+        }
+        catch (Exception ex)
+        {
+            Logger.LogError(ex, "Falha ao listar cidades");
+            todos ??= [];
+            estados ??= [];
+            paises ??= [];
+            MostrarToast("Não foi possível carregar as cidades.", false);
+        }
+        finally
+        {
+            carregando = false;
+        }
+    }
+
+    // ===== 1. Formulário de cidade =====
+
+    private void Novo()
+    {
+        if (SemPermissao(ModulosSistema.Cidades, Acao.Incluir)) return;
+        form = new FormCidade();
+        MarcarComoOriginal(ChaveForm());
+        mostrandoForm = true;
+    }
+
+    private void Editar(Cidades c)
+    {
+        if (SemPermissao(ModulosSistema.Cidades, Acao.Editar)) return;
+        if (c is null) return;
+
+        form = new FormCidade
+        {
+            IdCidade = c.IdCidade,
+            Cidade = c.Cidade ?? "",
+            DDD = c.DDD,
+            IdEstado = c.IdEstado,
+            Ativo = c.Ativo != false
+        };
+
+        MarcarComoOriginal(ChaveForm());
+        mostrandoForm = true;
+    }
+
+    private string ChaveForm() => $"{form.Cidade}|{form.DDD}|{form.IdEstado}|{form.Ativo}";
+
+    private void TentarFechar()
+    {
+        if (salvando) return;
+        FecharComConfirmacao(ChaveForm(), FecharModal);
+    }
+
+    private void FecharModal()
+    {
+        mostrandoForm = false;
+        consultaEstadosAberta = false;
+    }
+
+    private async Task SalvarAsync()
+    {
+        if (SemPermissao(ModulosSistema.Cidades, form.IdCidade == 0 ? Acao.Incluir : Acao.Editar)) return;
+        if (salvando) return;
+        if (editForm?.EditContext is { } contexto && !contexto.Validate()) return;
+
+        if (!estados.Any(e => e.IdEstado == form.IdEstado && e.Ativo == true))
+        {
+            MostrarToast("Selecione um estado ativo.", false);
+            return;
+        }
+
+        salvando = true;
+
+        try
+        {
+            var cadastro = form.IdCidade == 0;
+
+            var c = new Cidades
+            {
+                IdCidade = form.IdCidade,
+                Cidade = (form.Cidade ?? "").Trim(),
+                DDD = Nulo(form.DDD),
+                IdEstado = form.IdEstado,
+                Ativo = form.Ativo
+            };
+
+            if (cadastro)
+                await CidadesRepo.InserirAsync(c);
+            else
+                await CidadesRepo.AtualizarAsync(c);
+
+            FecharModal();
+            if (cadastro && await CadastroConcluidoAsync(c.IdCidade)) return;
+
+            MostrarToast(
+                cadastro
+                    ? $"Cidade \"{c.Cidade}\" cadastrada com sucesso!"
+                    : $"Cidade \"{c.Cidade}\" atualizada com sucesso!",
+                true);
+
+            await CarregarAsync();
+        }
+        catch (PostgresException ex) when (ex.SqlState == "23505")
+        {
+            MostrarToast("Já existe uma cidade cadastrada com esses dados.", false);
+        }
+        catch (PostgresException ex) when (ex.SqlState == "22001")
+        {
+            MostrarToast("A cidade ou DDD informado excede o limite de caracteres permitido.", false);
+        }
+        catch (Exception ex)
+        {
+            Logger.LogError(ex, "Falha ao salvar cidade");
+            MostrarToast("Não foi possível salvar a cidade. Verifique os dados e tente novamente.", false);
+        }
+        finally
+        {
+            salvando = false;
+        }
+    }
+
+    // ===== 2. Consulta de estados =====
+
+    private void AbrirConsultaEstados() => consultaEstadosAberta = true;
+
+    private void FecharConsultaEstados() => consultaEstadosAberta = false;
+
+    private async Task SelecionarEstado(Estados estado)
+    {
+        if (estado is null) return;
+
+        try
+        {
+            var resultEstados = await EstadosRepo.ListarAsync();
+            estados = resultEstados?.ToList() ?? [];
+
+            var resultPaises = await PaisesRepo.ListarAsync();
+            paises = resultPaises?.ToList() ?? [];
+        }
+        catch (Exception ex)
+        {
+            Logger.LogError(ex, "Falha ao atualizar estados e países");
+
+            if (!estados.Any(e => e.IdEstado == estado.IdEstado))
+                estados.Add(estado);
+        }
+
+        form.IdEstado = estado.IdEstado;
+        editForm?.EditContext?.NotifyFieldChanged(
+            new FieldIdentifier(form, nameof(FormCidade.IdEstado)));
+
+        consultaEstadosAberta = false;
+    }
+
+    // ===== Exclusão =====
+
+    private void AbrirConfirmacao(Cidades c) => confirmandoExclusao = c;
+
+    private void FecharConfirmacao()
+    {
+        if (excluindo) return;
+        confirmandoExclusao = null;
+    }
+
+    private async Task ExcluirAsync()
+    {
+        if (SemPermissao(ModulosSistema.Cidades, Acao.Deletar)) return;
+        if (confirmandoExclusao is null || excluindo) return;
+
+        var c = confirmandoExclusao;
+        excluindo = true;
+
+        try
+        {
+            await CidadesRepo.ExcluirAsync(c.IdCidade);
+
+            confirmandoExclusao = null;
+            MostrarToast($"Cidade \"{c.Cidade}\" excluída com sucesso!", true);
+
+            await CarregarAsync();
+        }
+        catch (PostgresException ex) when (ex.SqlState == "23503")
+        {
+            confirmandoExclusao = null;
+            MostrarToast($"A cidade \"{c.Cidade}\" está em uso e não pode ser excluída.", false);
+        }
+        catch (Exception ex)
+        {
+            Logger.LogError(ex, "Falha ao excluir cidade {Id}", c.IdCidade);
+            confirmandoExclusao = null;
+            MostrarToast("Não foi possível excluir a cidade. Tente novamente.", false);
+        }
+        finally
+        {
+            excluindo = false;
+        }
+    }
+
+    // ===== Utilitários e modelo de formulário =====
+
+    private class FormCidade
+    {
+        public int IdCidade { get; set; }
+
+        [Required(ErrorMessage = "Informe a cidade.")]
+        [StringLength(40, ErrorMessage = "A cidade aceita até 40 caracteres.")]
+        public string Cidade { get; set; } = "";
+
+        [StringLength(3, ErrorMessage = "O DDD aceita até 3 caracteres.")]
+        public string? DDD { get; set; }
+
+        [Range(1, int.MaxValue, ErrorMessage = "Selecione um estado.")]
+        public int IdEstado { get; set; }
+
+        public bool Ativo { get; set; } = true;
+    }
+}

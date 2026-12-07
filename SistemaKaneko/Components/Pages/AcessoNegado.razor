@@ -1,0 +1,45 @@
+@page "/acessonegado"
+@inject PermissoesService Permissoes
+
+<PageTitle>Acesso negado</PageTitle>
+
+<div class="page-container">
+    @if (Permissoes.SemConexao)
+    {
+        @* As permissões não puderam ser lidas: o problema é o banco, não o cadastro do usuário. *@
+        <PageHeader Title="Sem conexão" Label="PERMISSÕES" />
+
+        <div class="table-card">
+            <EmptyState Icon="!"
+                        Title="Não foi possível conferir suas permissões"
+                        Description="@Banco.MensagemSemBanco">
+                <a class="btn-secondary" href="@Voltar" style="margin-top: 12px;">Tentar de novo</a>
+            </EmptyState>
+        </div>
+    }
+    else
+    {
+        <PageHeader Title="Acesso negado" Label="PERMISSÕES" />
+
+        <div class="table-card">
+            <EmptyState Icon="!"
+                        Title="Você não tem permissão para acessar esta tela"
+                        Description="Peça a um usuário com acesso a Usuários para liberar o módulo no seu cadastro.">
+                <a class="btn-secondary" href="" style="margin-top: 12px;">Ir para o início</a>
+            </EmptyState>
+        </div>
+    }
+</div>
+
+@code {
+    [CascadingParameter] private Task<AuthenticationState> AuthState { get; set; } = default!;
+    [SupplyParameterFromQuery] private string? ReturnUrl { get; set; }
+
+    // Volta para a tela que a pessoa tentou abrir (só endereços do próprio sistema).
+    private string Voltar =>
+        ReturnUrl is { Length: > 1 } url && url.StartsWith('/') && !url.StartsWith("//") ? url : "";
+
+    // Aberta direto (redirecionamento do primeiro acesso) o serviço ainda não leu nada.
+    protected override async Task OnInitializedAsync() =>
+        await Permissoes.CarregarAsync((await AuthState).User);
+}

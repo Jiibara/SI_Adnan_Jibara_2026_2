@@ -1,0 +1,20 @@
+<div class="empty-state @(Compact ? "compact" : "")">
+    @if (!string.IsNullOrWhiteSpace(Icon))
+    {
+        <div class="empty-icon">@Icon</div>
+    }
+    <strong>@Title</strong>
+    @if (!string.IsNullOrWhiteSpace(Description))
+    {
+        <span>@Description</span>
+    }
+    @ChildContent
+</div>
+
+@code {
+    [Parameter] public string Title { get; set; } = "Nenhum registro encontrado";
+    [Parameter] public string? Description { get; set; }
+    [Parameter] public string? Icon { get; set; } = "⌕";
+    [Parameter] public bool Compact { get; set; }
+    [Parameter] public RenderFragment? ChildContent { get; set; }
+}

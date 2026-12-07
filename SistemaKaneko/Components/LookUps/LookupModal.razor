@@ -1,0 +1,76 @@
+@typeparam TItem
+
+@* Janela padrão das consultas (XxxLookup): pesquisa, ações (ex.: "+ Novo"), painel de cadastro rápido,
+   tabela com "Selecionar" e botão Fechar. A consulta filtra os itens e define colunas e linha. *@
+
+<ModalKeys OnEscape="OnFechar" />
+<ModalShell Title="@Titulo"
+            OverlayClass="overlay-top"
+            ModalClass="modal-wide"
+            OnRequestClose="OnFechar">
+    <HeaderContent>
+        <span class="modal-subtitle">@Subtitulo</span>
+    </HeaderContent>
+    <ChildContent>
+        <div class="country-toolbar">
+            <SearchBox Value="@Pesquisa"
+                       ValueChanged="PesquisaChanged"
+                       Placeholder="@Placeholder" />
+            @Acoes
+        </div>
+
+        <div class="country-table-container">
+            @if (Carregando)
+            {
+                <div class="loading">@TextoCarregando</div>
+            }
+            else if (Itens.Count == 0)
+            {
+                <EmptyState Title="@TituloVazio"
+                            Description="@DescricaoVazio"
+                            Compact="true"
+                            Icon="" />
+            }
+            else
+            {
+                <table class="data-table">
+                    <thead>
+                        @Cabecalho
+                    </thead>
+                    <tbody>
+                        @foreach (var item in Itens)
+                        {
+                            @Linha(item)
+                        }
+                    </tbody>
+                </table>
+            }
+        </div>
+    </ChildContent>
+    <FooterContent>
+        <button type="button" class="btn-secondary" @onclick="OnFechar">Fechar</button>
+    </FooterContent>
+</ModalShell>
+
+@code {
+    [Parameter, EditorRequired] public string Titulo { get; set; } = "";
+    [Parameter] public string Subtitulo { get; set; } = "";
+    [Parameter] public EventCallback OnFechar { get; set; }
+
+    [Parameter] public string Pesquisa { get; set; } = "";
+    [Parameter] public EventCallback<string> PesquisaChanged { get; set; }
+    [Parameter] public string Placeholder { get; set; } = "Pesquisar...";
+
+    // Botões ao lado da pesquisa (ex.: "+ Nova marca").
+    [Parameter] public RenderFragment? Acoes { get; set; }
+
+    // Itens já filtrados pela consulta.
+    [Parameter, EditorRequired] public IReadOnlyList<TItem> Itens { get; set; } = [];
+    [Parameter] public bool Carregando { get; set; }
+    [Parameter] public string TextoCarregando { get; set; } = "Carregando...";
+    [Parameter] public string TituloVazio { get; set; } = "Nenhum registro encontrado";
+    [Parameter] public string? DescricaoVazio { get; set; }
+
+    [Parameter, EditorRequired] public RenderFragment Cabecalho { get; set; } = default!;
+    [Parameter, EditorRequired] public RenderFragment<TItem> Linha { get; set; } = default!;
+}

@@ -1,0 +1,962 @@
+﻿@page "/ordensservico/abertura"
+@page "/ordensservico/abertura/{NumeroOsRota:int}"
+@attribute [Modulo(ModulosSistema.OrdensServico)]
+@attribute [Microsoft.AspNetCore.Authorization.Authorize]
+@inherits PaginaBase
+@using System.ComponentModel.DataAnnotations
+@using System.Globalization
+@using System.Security.Claims
+@using Microsoft.AspNetCore.Components.Authorization
+@using Microsoft.AspNetCore.Components.Forms
+@using Npgsql
+@using SistemaKaneko.Models
+@using SistemaKaneko.Data
+@using SistemaKaneko.Components
+@using SistemaKaneko.Components.LookUps
+@inject OrdemServicoRepository OsRepo
+@inject AparelhosRepository AparelhosRepo
+@inject SituacoesOsRepository SituacoesRepo
+@inject DefeitosRepository DefeitosRepo
+@inject AuthenticationStateProvider AuthProvider
+@inject NavigationManager Nav
+@inject ILogger<AberturaOsPagina> Logger
+
+<PageTitle>Abertura de OS</PageTitle>
+<style>
+    .check-row {
+        align-items: center;
+        display: inline-flex;
+        gap: 8px;
+        margin-right: 20px;
+    }
+
+    .field-check {
+        align-items: center;
+        display: flex;
+        gap: 8px;
+        height: 100%;
+        padding-top: 22px;
+    }
+
+    .os-subtitle {
+        color: var(--k-texto);
+        font-size: 14px;
+        font-weight: 700;
+        margin: 22px 0 10px;
+    }
+
+    .os-table-section {
+        margin-top: 14px;
+    }
+
+        .os-table-section .table-scroll {
+            margin-top: 8px;
+        }
+
+    .os-hint {
+        color: var(--k-texto-suave);
+        font-size: 12px;
+        margin-top: 4px;
+    }
+
+    .os-form-card {
+        padding: 28px;
+    }
+
+    .os-form-card > .form-grid {
+        column-gap: 18px;
+        row-gap: 16px;
+        margin-top: 18px;
+    }
+
+    .os-form-card > .form-grid:first-child {
+        margin-top: 0;
+    }
+
+    .os-form-card .os-subtitle {
+        margin-top: 28px;
+        margin-bottom: 14px;
+    }
+
+    .os-form-card .os-table-section {
+        margin-top: 16px;
+    }
+
+    @@media (max-width: 720px) {
+        .os-form-card {
+            padding: 16px;
+        }
+    }
+</style>
+
+<div class="page-container">
+    <PageHeader Title="Abertura de OS"
+                Label="MOVIMENTOS"
+                Description="@(somenteConsulta ? $"Consulta dos dados de abertura da OS #{NumeroOsRota}." : "Registra a entrada do aparelho. A parte técnica é preenchida em outra tela.")">
+        <Action>
+            <button type="button" class="btn-secondary" @onclick='() => Nav.NavigateTo("/ordensservico")'>
+                Voltar para ordens de serviço
+            </button>
+        </Action>
+    </PageHeader>
+
+    @if (osAberta is not null && !somenteConsulta)
+    {
+        <div class="table-card" style="padding:28px;text-align:center">
+            <div class="os-subtitle" style="font-size:18px;margin:0 0 6px">OS #@osAberta aberta com sucesso</div>
+            <p style="margin:0 0 18px;color:#64748b">O aparelho já pode seguir para a bancada.</p>
+
+            <div style="display:flex;gap:10px;justify-content:center;flex-wrap:wrap">
+                <button type="button" class="btn-secondary" @onclick="NovaAberturaAsync">Abrir outra OS</button>
+                @if (Pode(ModulosSistema.OsTecnica, Acao.Pesquisar))
+                {
+                    <button type="button" class="btn-primary" @onclick="IrParaTecnica">Ir para a parte técnica</button>
+                }
+            </div>
+        </div>
+    }
+    else
+    {
+        <EditForm @ref="editForm" Model="form">
+            <DataAnnotationsValidator />
+
+            <fieldset disabled="@(somenteConsulta || !PodeAbrir)" style="border:0;margin:0;min-width:0;padding:0">
+            <div class="table-card os-form-card">
+
+                @* ───── Número, data e garantia (garantia fica ao lado das datas) ───── *@
+                <div class="form-grid" style="--cols: 100px 170px 190px minmax(200px, 260px)">
+                    <div class="field">
+                        <label>Nº OS</label>
+                        <input class="form-input text-right" style="background-color:#f1f5f9" value="@(form.NumeroOs > 0 ? form.NumeroOs.ToString() : "--")" readonly />
+                    </div>
+
+                    <div class="field">
+                        <label>Data da abertura <span>*</span></label>
+                        <DatePicker Value="@form.DataAbertura"
+                                    ValueChanged="@((DateTime? d) => form.DataAbertura = d)"
+                                    MaxDate="@DateTime.Today"
+                                    CssClass="form-input" />
+                        <ValidationMessage For="@(() => form.DataAbertura)" />
+                    </div>
+
+                    <div class="field-check">
+                        <label class="check-row">
+                            <InputCheckbox @bind-Value="form.TemGarantia" @bind-Value:after="AoAlterarGarantia" />
+                            Retorno / Garantia
+                        </label>
+                    </div>
+
+                    @if (form.TemGarantia)
+                    {
+                        <div class="field">
+                            <label>NF original <span>*</span></label>
+                            <InputUpper class="form-input" @bind-Value="form.NotaOriginal" maxlength="20" />
+                            <ValidationMessage For="@(() => form.NotaOriginal)" />
+                        </div>
+                    }
+                </div>
+
+                @* ───── Cliente e solicitante ───── *@
+                <div class="form-grid" style="--cols: 90px minmax(300px, 1fr) minmax(200px, 280px)">
+                    <div class="field">
+                        <label>Cód.</label>
+                        <input class="form-input text-right"
+                               style="background-color:#f1f5f9"
+                               value="@(form.IdCliente > 0 ? form.IdCliente.ToString() : "")"
+                               readonly />
+                    </div>
+
+                    <div class="field">
+                        <label>Cliente <span>*</span></label>
+                        <ClienteField Value="@form.IdCliente"
+                                      Placeholder="Pesquisar cliente..."
+                                      OnSearch="AbrirConsultaClientes" />
+                        <ValidationMessage For="@(() => form.IdCliente)" />
+                    </div>
+
+                    <div class="field">
+                        <label>Solicitante</label>
+                        <InputUpper class="form-input" @bind-Value="form.Solicitante" maxlength="20" />
+                        <ValidationMessage For="@(() => form.Solicitante)" />
+                    </div>
+                </div>
+
+                @* ───── Aparelho ───── *@
+                <div class="form-grid" style="--cols: 90px minmax(280px, 1fr) 170px">
+                    <div class="field">
+                        <label>Cód.</label>
+                        <input class="form-input text-right"
+                               style="background-color:#f1f5f9"
+                               value="@(form.IdAparelho > 0 ? form.IdAparelho.ToString() : "")"
+                               readonly />
+                    </div>
+
+                    <div class="field">
+                        <label>Aparelho <span>*</span></label>
+                        <LookupField Value="@NomeAparelhoSelecionado"
+                                     Placeholder="Pesquisar aparelho..."
+                                     OnSearch="AbrirConsultaAparelhos" />
+                    </div>
+
+                    <div class="field">
+                        <label>Voltagem @if (ExigeVoltagem){<span>*</span>}</label>
+                        <select class="form-input" @bind="form.Voltagem">
+                            <option value="">Selecione</option>
+                            @foreach (var v in Voltagens)
+                            {
+                                <option value="@v">@v</option>
+                            }
+                        </select>
+
+                    </div>
+                </div>
+
+                <div class="form-grid" style="--cols: minmax(240px, 1fr) 160px minmax(240px, 1fr)">
+                    <div class="field">
+                        <label>Modelo</label>
+                        <LookupField Value="@form.ModeloAparelho"
+                                     Placeholder="Pesquisar ou cadastrar modelo..."
+                                     OnSearch="AbrirConsultaModelos" />
+                    </div>
+
+                    <div class="field">
+                        <label>Série</label>
+                        <InputUpper class="form-input" @bind-Value="form.Serie" maxlength="10" />
+                        <ValidationMessage For="@(() => form.Serie)" />
+                    </div>
+
+                    <div class="field">
+                        <label>Acessórios</label>
+                        <InputUpper class="form-input" @bind-Value="form.Acessorio" maxlength="50" />
+                        <ValidationMessage For="@(() => form.Acessorio)" />
+                    </div>
+                </div>
+
+                @* ───── Atendente (usuário logado) e tipo de atendimento ───── *@
+                <div class="form-grid" style="--cols: 90px minmax(280px, 1fr) 220px">
+                    <div class="field">
+                        <label>Cód.</label>
+                        <input class="form-input text-right"
+                               style="background-color:#f1f5f9"
+                               value="@(form.IdFuncionario > 0 ? form.IdFuncionario.ToString() : "")"
+                               readonly />
+                    </div>
+
+                    <div class="field">
+                        <label>Atendente <span>*</span></label>
+                        <FuncionarioField Value="@form.IdFuncionario"
+                                          Placeholder="Pesquisar funcionário..."
+                                          OnSearch="AbrirConsultaFuncionarios" />
+                    </div>
+
+                    <div class="field">
+                        <label>Tipo de atendimento</label>
+                        <select class="form-input" @bind="form.TipoAtendimento">
+                            <option value="">Selecione</option>
+                            @foreach (var t in TiposAgendamento)
+                            {
+                                <option value="@t.Valor">@t.Rotulo</option>
+                            }
+                        </select>
+                    </div>
+                </div>
+
+                @* ───── Situação e valor ───── *@
+                <div class="form-grid" style="--cols: 90px minmax(280px, 1fr) 200px">
+                    <div class="field">
+                        <label>Cód.</label>
+                        <input class="form-input text-right"
+                               style="background-color:#f1f5f9"
+                               value="@(form.IdSituacaoOs > 0 ? form.IdSituacaoOs.ToString() : "")"
+                               readonly />
+                    </div>
+
+                    <div class="field">
+                        <label>Situação <span>*</span></label>
+                        <LookupField Value="@NomeSituacaoSelecionada"
+                                     Placeholder="Pesquisar situação..."
+                                     OnSearch="AbrirConsultaSituacoes" />
+                    </div>
+
+                    <div class="field">
+                        <label>Valor</label>
+                        <input class="form-input text-right"
+                                   value="@form.Valor.ToString("N2", Br)"
+                                   readonly
+                                   style="background-color:#f1f5f9" />
+                        @if (form.TemGarantia)
+                        {
+                            <div class="os-hint">Garantia: sem custo.</div>
+                        }
+                    </div>
+                </div>
+
+                @* ───── Defeito reclamado ───── *@
+                <div class="os-subtitle">Defeito reclamado</div>
+
+                <div class="form-grid" style="--cols: minmax(280px, 520px)">
+                    <div class="field">
+                        <LookupField Value=""
+                                     Placeholder="Pesquisar defeito para adicionar..."
+                                     OnSearch="AbrirConsultaDefeitos" />
+                    </div>
+                </div>
+
+                @if (form.Defeitos.Count > 0)
+                {
+                    <div class="os-table-section">
+                        <div class="table-scroll">
+                            <table class="data-table">
+                                <thead>
+                                    <tr>
+                                        <th class="text-right" style="width:90px">Código</th>
+                                        <th>Defeito</th>
+                                        <th></th>
+                                    </tr>
+                                </thead>
+                                <tbody>
+                                    @foreach (var idDefeito in form.Defeitos)
+                                    {
+                                        <tr @key="idDefeito">
+                                            <td class="text-right mono">@idDefeito</td>
+                                            <td class="cell-name">@NomeDefeito(idDefeito)</td>
+                                            <td class="text-right">
+                                                <button type="button" class="btn-secondary"
+                                                        @onclick="() => RemoverDefeito(idDefeito)">
+                                                    Remover
+                                                </button>
+                                            </td>
+                                        </tr>
+                                    }
+                                </tbody>
+                            </table>
+                        </div>
+                    </div>
+
+                    @if (procedimentosPrevistos.Count > 0)
+                    {
+                        <p class="modal-subtitle" style="margin:6px 0 0">
+                            Procedimentos que entram automaticamente no checklist da OS:
+                            <strong>@string.Join(" • ", procedimentosPrevistos.Select(p => p.Procedimento))</strong>
+                        </p>
+                    }
+                }
+
+                <div class="form-grid" style="--cols: 1fr; margin-top:14px">
+                    <div class="field">
+                        <label>Anotações</label>
+                        <InputUpper class="form-input" @bind-Value="form.Anotacao" rows="3" maxlength="150" />
+                        <ValidationMessage For="@(() => form.Anotacao)" />
+                    </div>
+                </div>
+
+                @if (!somenteConsulta && PodeAbrir)
+                {
+                    <div style="display:flex;gap:10px;justify-content:flex-end;margin-top:20px">
+                        <button type="button" class="btn-secondary" @onclick="NovaAberturaAsync" disabled="@salvando">
+                            Limpar
+                        </button>
+                        <button type="button" class="btn-primary" @onclick="SalvarAsync" disabled="@salvando">
+                            @(salvando ? "Abrindo..." : "Abrir OS")
+                        </button>
+                    </div>
+                }
+                else
+                {
+                    <div class="os-hint" style="margin-top:18px">@(somenteConsulta
+                        ? "Esta ordem de serviço está em modo de consulta. Os dados não podem ser alterados nesta tela."
+                        : "Você não tem permissão para abrir ordens de serviço.")</div>
+                }
+            </div>
+            </fieldset>
+        </EditForm>
+    }
+</div>
+
+@if (consultaClientesAberta)
+{
+    <ClienteLookup OnSelect="SelecionarCliente" OnClose="FecharConsultaClientes" />
+}
+
+@if (consultaFuncionariosAberta)
+{
+    <FuncionarioLookup OnSelect="SelecionarFuncionario" OnClose="FecharConsultaFuncionarios" />
+}
+
+@if (consultaSituacoesAberta)
+{
+    <SituacaoOsLookup OnSelect="SelecionarSituacao" OnClose="FecharConsultaSituacoes" />
+}
+
+@if (consultaAparelhosAberta)
+{
+    <AparelhoLookup OnSelect="SelecionarAparelhoAsync" OnClose="FecharConsultaAparelhos" />
+}
+
+@if (consultaDefeitosAberta)
+{
+    <DefeitoLookup OnSelect="SelecionarDefeito" OnClose="FecharConsultaDefeitos" />
+}
+
+@if (consultaModelosAberta)
+{
+    <ModeloLookup OnSelect="SelecionarModelo"
+                  OnClose="FecharConsultaModelos"
+                  Subtitulo="Selecione o modelo do aparelho" />
+}
+
+<ModalKeys OnEscape="VoltarParaLista" />
+
+<ToastMessage Message="@MensagemToast"
+              IsError="@(!ToastSucesso)"
+              OnClose="FecharToast" />
+
+@code {
+    [Parameter] public int NumeroOsRota { get; set; }
+
+    private bool somenteConsulta;
+
+    private bool PodeAbrir => Pode(ModulosSistema.OrdensServico, Acao.Incluir);
+
+    // Máx. 5 caracteres (coluna voltagem é varchar(5)).
+    private static readonly string[] Voltagens = ["N", "110V", "220V", "BIV"];
+
+    // Aparelhos que exigem voltagem. Comparação pelo nome do cadastro.
+    // O ideal é uma coluna "exige_voltagem" em aparelhos, no lugar deste filtro por nome.
+    private static readonly string[] AparelhosComVoltagem = ["fonte", "monitor", "impressora", "multifuncional"];
+
+    // Gravado em OrdemServicos.TipoOs (varchar(10)).
+    // Ainda não existe cadastro de tipos: "NA LOJA" é o único valor confirmado (tela do sistema antigo).
+    // Acrescente os demais aqui, ou troque por uma pesquisa quando a tabela existir.
+    private static readonly (string Valor, string Rotulo)[] TiposAgendamento =
+    [
+        ("NA LOJA", "Na loja"),
+        ("REMOTO", "Remoto"),
+        ("A DOMICILIO", "A domicílio")
+    ];
+
+    private List<Aparelhos> aparelhos = [];
+    private List<SituacoesOS> situacoes = [];
+    private List<Defeitos> defeitos = [];
+    private List<Procedimentos> procedimentosPrevistos = [];
+    private List<string> modelosSugeridos = [];
+
+#if DEBUG
+    // MODO DEMONSTRAÇÃO (só no build Debug): /ordensservico/abertura?demo=1
+    // Abre a tela sem banco, com cadastros de exemplo. Em Release não é compilado.
+    [SupplyParameterFromQuery(Name = "demo")] private string? Demo { get; set; }
+#endif
+
+    private FormAbertura form = new();
+    private EditForm? editForm;
+
+    private int? osAberta;
+
+    private bool consultaClientesAberta;
+    private bool consultaFuncionariosAberta;
+    private bool consultaSituacoesAberta;
+    private bool consultaAparelhosAberta;
+    private bool consultaDefeitosAberta;
+    private bool consultaModelosAberta;
+    private bool salvando;
+
+    private string NomeAparelhoSelecionado =>
+        aparelhos.FirstOrDefault(a => a.IdAparelho == form.IdAparelho)?.Aparelho ?? "";
+
+    private string NomeSituacaoSelecionada =>
+        situacoes.FirstOrDefault(s => s.IdSituacaoOs == form.IdSituacaoOs)?.SituacaoOs ?? "";
+
+    private bool ExigeVoltagem
+    {
+        get
+        {
+            var nome = SemAcento(NomeAparelhoSelecionado);
+            return nome.Length > 0 && AparelhosComVoltagem.Any(t => nome.Contains(t));
+        }
+    }
+
+    private string NomeDefeito(int id) =>
+        defeitos.FirstOrDefault(d => d.IdDefeito == id)?.Defeito is { Length: > 0 } nome ? nome : $"Defeito #{id}";
+
+    private static string SemAcento(string valor) =>
+        string.Concat(valor.Normalize(System.Text.NormalizationForm.FormD)
+            .Where(c => CharUnicodeInfo.GetUnicodeCategory(c) != UnicodeCategory.NonSpacingMark))
+            .ToLowerInvariant();
+
+    private static string? Limpar(string? texto) =>
+        string.IsNullOrWhiteSpace(texto) ? null : texto.Trim();
+
+    private static DateOnly ParaDateOnly(DateTime? d) =>
+        d is { } v ? DateOnly.FromDateTime(v) : default;
+
+    // ───────────────────────── Carga inicial ─────────────────────────
+
+    protected override async Task OnInitializedAsync()
+    {
+        await CarregarAuxiliaresAsync();
+
+        if (NumeroOsRota > 0)
+            await CarregarConsultaAsync(NumeroOsRota);
+        else
+            await IniciarNovaAsync();
+    }
+
+    private async Task CarregarConsultaAsync(int numeroOs)
+    {
+        try
+        {
+            var os = await OsRepo.ObterAsync(numeroOs);
+
+            if (os is null)
+            {
+                MostrarToast($"A OS #{numeroOs} não foi encontrada.", false);
+                Nav.NavigateTo("/ordensservico");
+                return;
+            }
+
+            somenteConsulta = true;
+            form = new FormAbertura
+            {
+                NumeroOs = os.NumeroOs,
+                IdCliente = os.IdCliente,
+                IdFuncionario = os.IdFuncionario,
+                IdAparelho = os.IdAparelho,
+                IdSituacaoOs = os.IdSituacaoOS,
+                DataAbertura = os.DataAtendimento == default ? null : os.DataAtendimento.ToDateTime(TimeOnly.MinValue),
+                TemGarantia = os.TemGaratntia,
+                NotaOriginal = os.NotaOriginal,
+                TipoAtendimento = os.TipoOs,
+                Solicitante = os.Solicitante,
+                ModeloAparelho = os.ModeloAparelho,
+                Serie = os.Serie,
+                Voltagem = os.Voltagem,
+                Acessorio = os.Acessorio,
+                Anotacao = os.Anotacao,
+                Valor = os.Valor,
+                Defeitos = os.DefeitoOs.Select(d => d.IdDefeito).ToList()
+            };
+
+            if (os.Aparelho is not null && !aparelhos.Any(a => a.IdAparelho == os.IdAparelho))
+                aparelhos.Add(os.Aparelho);
+
+            if (os.SituacaoOs is not null && !situacoes.Any(x => x.IdSituacaoOs == os.IdSituacaoOS))
+                situacoes.Add(os.SituacaoOs);
+        }
+        catch (Exception ex)
+        {
+            Logger.LogError(ex, "Falha ao consultar abertura da OS {NumeroOs}", numeroOs);
+            MostrarToast("Não foi possível carregar os dados da abertura.", false);
+        }
+    }
+
+    private async Task CarregarAuxiliaresAsync()
+    {
+#if DEBUG
+        if (Demo is not null)
+        {
+            aparelhos =
+            [
+                new() { IdAparelho = 1, Aparelho = "NOTEBOOK" },
+                new() { IdAparelho = 2, Aparelho = "MONITOR" },
+                new() { IdAparelho = 3, Aparelho = "IMPRESSORA" }
+            ];
+
+            situacoes =
+            [
+                new() { IdSituacaoOs = 1, SituacaoOs = "ABERTA" },
+                new() { IdSituacaoOs = 2, SituacaoOs = "EM ANALISE" }
+            ];
+
+            defeitos =
+            [
+                new() { IdDefeito = 1, Defeito = "NAO LIGA" },
+                new() { IdDefeito = 2, Defeito = "SEM IMAGEM" }
+            ];
+
+            return;
+        }
+#endif
+        try
+        {
+            aparelhos = (await AparelhosRepo.ListarAsync())?.ToList() ?? [];
+            situacoes = (await SituacoesRepo.ListarAsync())?.ToList() ?? [];
+            defeitos = (await DefeitosRepo.ListarAsync())?.ToList() ?? [];
+        }
+        catch (Exception ex)
+        {
+            Logger.LogError(ex, "Falha ao carregar cadastros auxiliares da abertura de OS");
+            MostrarToast("Não foi possível carregar aparelhos, situações ou defeitos.", false);
+        }
+    }
+
+    private async Task IniciarNovaAsync()
+    {
+        osAberta = null;
+
+        form = new FormAbertura
+        {
+            DataAbertura = DateTime.Today,
+            IdSituacaoOs = SituacaoInicial(),
+            IdFuncionario = await ObterIdAtendenteLogadoAsync()
+        };
+
+#if DEBUG
+        if (Demo is not null)
+        {
+            form.IdAparelho = 2;        // MONITOR: mostra a voltagem obrigatória
+            form.Defeitos = [1, 2];
+            form.Solicitante = "MARIA";
+        }
+#endif
+        await AtualizarModelosSugeridosAsync();
+        await AtualizarProcedimentosPrevistosAsync();
+    }
+
+    private async Task NovaAberturaAsync() => await IniciarNovaAsync();
+
+    // Prefere uma situação "aberta"; se não houver, usa a primeira ativa.
+    private int SituacaoInicial()
+    {
+        var ativas = situacoes.Where(s => s.Ativo != false).ToList();
+
+        return (ativas.FirstOrDefault(s => (s.SituacaoOs ?? "").Contains("abert", StringComparison.OrdinalIgnoreCase))
+                ?? ativas.FirstOrDefault())?.IdSituacaoOs ?? 0;
+    }
+
+    // Atendente = funcionário vinculado ao usuário logado (usuarios.id_funcionario).
+    // O login grava o id_usuario em ClaimTypes.NameIdentifier.
+    // Sem vínculo no cadastro, o campo fica vazio e o atendente é escolhido na pesquisa.
+    private async Task<int> ObterIdAtendenteLogadoAsync()
+    {
+        try
+        {
+            var usuario = (await AuthProvider.GetAuthenticationStateAsync()).User;
+
+            if (int.TryParse(usuario.FindFirst(ClaimTypes.NameIdentifier)?.Value, out var idUsuario) && idUsuario > 0)
+                return await OsRepo.ObterIdFuncionarioDoUsuarioAsync(idUsuario);
+        }
+        catch (Exception ex)
+        {
+            Logger.LogWarning(ex, "Não foi possível identificar o atendente logado");
+        }
+
+        return 0;
+    }
+
+    // Modelos já registrados para o aparelho; se falhar, o campo segue como texto livre.
+    private async Task AtualizarModelosSugeridosAsync()
+    {
+#if DEBUG
+        if (Demo is not null)
+        {
+            modelosSugeridos = ["W2043SE", "24MK430H", "E2270"];
+            return;
+        }
+#endif
+        try
+        {
+            modelosSugeridos = (await OsRepo.ListarModelosAsync(form.IdAparelho)).ToList();
+        }
+        catch (Exception ex)
+        {
+            Logger.LogWarning(ex, "Falha ao carregar modelos sugeridos");
+            modelosSugeridos = [];
+        }
+    }
+
+    // Garantia não custa nada: zera o valor e limpa a NF quando desmarca.
+    private void AoAlterarGarantia()
+    {
+        if (form.TemGarantia)
+            form.Valor = 0;
+        else
+            form.NotaOriginal = null;
+    }
+
+    // ───────────────────────── Salvar ─────────────────────────
+
+    private string? Validar()
+    {
+        if (form.IdCliente <= 0) return "Selecione o cliente.";
+        if (form.IdAparelho <= 0) return "Selecione o aparelho.";
+
+        if (ExigeVoltagem && string.IsNullOrWhiteSpace(form.Voltagem))
+            return $"Informe a voltagem: {NomeAparelhoSelecionado} exige voltagem.";
+
+        if (form.IdFuncionario <= 0) return "Selecione o atendente.";
+        if (form.IdSituacaoOs <= 0) return "Selecione a situação da OS.";
+
+        if (form.TemGarantia && string.IsNullOrWhiteSpace(form.NotaOriginal))
+            return "Informe o número da NF original que gerou o retorno/garantia.";
+
+        if (form.DataAbertura is null) return "Informe a data de abertura.";
+
+        if (form.DataAbertura.Value.Date > DateTime.Today)
+            return "A data de abertura não pode ser posterior à data de hoje.";
+
+        if (form.Valor < 0) return "O valor não pode ser negativo.";
+
+        return null;
+    }
+
+    private async Task SalvarAsync()
+    {
+        if (SemPermissao(ModulosSistema.OrdensServico, Acao.Incluir)) return;
+        if (salvando) return;
+
+        if (editForm?.EditContext is { } contexto && !contexto.Validate())
+            return;
+
+        if (Validar() is { } erro)
+        {
+            MostrarToast(erro, false);
+            return;
+        }
+
+        salvando = true;
+
+        try
+        {
+            var os = new OrdemServicos
+            {
+                IdCliente = form.IdCliente,
+                IdFuncionario = form.IdFuncionario,
+                IdAparelho = form.IdAparelho,
+                IdSituacaoOS = form.IdSituacaoOs,
+                TipoOs = Limpar(form.TipoAtendimento) ?? "",
+                Ativo = true,
+                DataAtendimento = ParaDateOnly(form.DataAbertura),
+                Solicitante = Limpar(form.Solicitante) ?? "",
+                ModeloAparelho = Limpar(form.ModeloAparelho) ?? "",
+                Serie = Limpar(form.Serie) ?? "",
+                Voltagem = Limpar(form.Voltagem) ?? "",
+                Acessorio = Limpar(form.Acessorio) ?? "",
+                Anotacao = Limpar(form.Anotacao) ?? "",
+                TemGaratntia = form.TemGarantia,
+                NotaOriginal = form.TemGarantia ? Limpar(form.NotaOriginal) ?? "" : "",   // NOVO
+                Valor = form.TemGarantia ? 0 : form.Valor,                                // NOVO
+
+                // Preenchidos depois, na parte técnica.
+                EntreguePara = "",
+                Observacao = "",
+                Senha = "",
+                SistemaOperacional = "",
+                VersaoOffice = "",
+                Bios = "",
+
+                DefeitoOs = form.Defeitos.Select(id => new DefeitosOS { IdDefeito = id }).ToList(),
+                ServicoOs = [],
+                ProdutoOs = [],
+                EquipamentoOs = [],
+                ProcedimentosOs = []
+            };
+
+            await OsRepo.InserirAsync(os);
+
+            osAberta = os.NumeroOs;
+            MostrarToast(procedimentosPrevistos.Count > 0
+                ? $"OS #{os.NumeroOs} aberta com sucesso! Procedimentos incluídos no checklist: {procedimentosPrevistos.Count}."
+                : $"OS #{os.NumeroOs} aberta com sucesso!", true);
+        }
+        catch (InvalidOperationException ex)
+        {
+            MostrarToast(ex.Message, false);
+        }
+        catch (PostgresException ex) when (ex.SqlState == "22001")
+        {
+            MostrarToast("Um dos campos informados excede o limite de caracteres permitido.", false);
+        }
+        catch (PostgresException ex) when (ex.SqlState == "23503")
+        {
+            MostrarToast("O cliente, o atendente, o aparelho ou a situação não existe mais no cadastro.", false);
+        }
+        catch (Exception ex)
+        {
+            Logger.LogError(ex, "Falha ao abrir ordem de serviço");
+            MostrarToast("Erro ao abrir a ordem de serviço.", false);
+        }
+        finally
+        {
+            salvando = false;
+        }
+    }
+
+    private void VoltarParaLista() => Nav.NavigateTo("/ordensservico");
+
+    private void IrParaTecnica() => Nav.NavigateTo($"/ordensservico/tecnica/{osAberta}");
+
+    // ───────────────────────── Consultas (lookups) ─────────────────────────
+
+    private void AbrirConsultaClientes() => consultaClientesAberta = true;
+
+    private void FecharConsultaClientes() => consultaClientesAberta = false;
+
+    private void SelecionarCliente(Clientes cliente)
+    {
+        if (cliente is null) return;
+
+        consultaClientesAberta = false;
+        form.IdCliente = cliente.IdCliente;
+
+        editForm?.EditContext?.NotifyFieldChanged(
+            new FieldIdentifier(form, nameof(FormAbertura.IdCliente)));
+    }
+
+    private void AbrirConsultaFuncionarios() => consultaFuncionariosAberta = true;
+
+    private void FecharConsultaFuncionarios() => consultaFuncionariosAberta = false;
+
+    private void SelecionarFuncionario(Funcionarios funcionario)
+    {
+        if (funcionario is null) return;
+
+        form.IdFuncionario = funcionario.IdFuncionario;
+        consultaFuncionariosAberta = false;
+    }
+
+    private void AbrirConsultaSituacoes() => consultaSituacoesAberta = true;
+
+    private void FecharConsultaSituacoes() => consultaSituacoesAberta = false;
+
+    private void SelecionarSituacao(SituacoesOS situacao)
+    {
+        if (situacao is null) return;
+
+        form.IdSituacaoOs = situacao.IdSituacaoOs;
+        consultaSituacoesAberta = false;
+    }
+
+    private void AbrirConsultaAparelhos() => consultaAparelhosAberta = true;
+
+    private void FecharConsultaAparelhos() => consultaAparelhosAberta = false;
+
+    private async Task SelecionarAparelhoAsync(Aparelhos aparelho)
+    {
+        if (aparelho is null) return;
+
+        form.IdAparelho = aparelho.IdAparelho;
+
+        if (!aparelhos.Any(a => a.IdAparelho == aparelho.IdAparelho))
+            aparelhos.Add(aparelho);
+
+        consultaAparelhosAberta = false;
+        await AtualizarModelosSugeridosAsync();
+        StateHasChanged();
+    }
+
+    private void AbrirConsultaDefeitos() => consultaDefeitosAberta = true;
+
+    private void FecharConsultaDefeitos() => consultaDefeitosAberta = false;
+
+    private async Task SelecionarDefeito(Defeitos defeito)
+    {
+        if (defeito is null) return;
+
+        consultaDefeitosAberta = false;
+
+        if (form.Defeitos.Contains(defeito.IdDefeito))
+        {
+            MostrarToast("Este defeito já foi adicionado à OS.", false);
+            return;
+        }
+
+        if (!defeitos.Any(d => d.IdDefeito == defeito.IdDefeito))
+            defeitos.Add(defeito);
+
+        form.Defeitos.Add(defeito.IdDefeito);
+        await AtualizarProcedimentosPrevistosAsync();
+        StateHasChanged();
+    }
+
+    private async Task RemoverDefeito(int idDefeito)
+    {
+        form.Defeitos.Remove(idDefeito);
+        await AtualizarProcedimentosPrevistosAsync();
+        StateHasChanged();
+    }
+
+    // Só para mostrar na tela: quem inclui de fato é o OrdemServicosRepository, na mesma transação.
+    private async Task AtualizarProcedimentosPrevistosAsync()
+    {
+#if DEBUG
+        if (Demo is not null)
+        {
+            procedimentosPrevistos = [];
+            return;
+        }
+#endif
+        try
+        {
+            procedimentosPrevistos = await DefeitosRepo.ListarProcedimentosSugeridosAsync(form.Defeitos);
+        }
+        catch (Exception ex)
+        {
+            Logger.LogError(ex, "Falha ao listar procedimentos sugeridos dos defeitos");
+            procedimentosPrevistos = [];
+        }
+    }
+    // ===== Consulta de modelos =====
+
+    private void AbrirConsultaModelos() => consultaModelosAberta = true;
+
+    private void FecharConsultaModelos() => consultaModelosAberta = false;
+
+    private void SelecionarModelo(Modelos modelo)
+    {
+        if (modelo is null)
+            return;
+
+        form.ModeloAparelho = (modelo.Modelo ?? "").ToUpperInvariant();
+
+        consultaModelosAberta = false;
+    }
+
+    // ───────────────────────── Toast ─────────────────────────
+
+    // ───────────────────────── Modelo de formulário ─────────────────────────
+
+    private class FormAbertura
+    {
+        public int NumeroOs { get; set; }
+
+        [Range(1, int.MaxValue, ErrorMessage = "Selecione um cliente.")]
+        public int IdCliente { get; set; }
+
+        public int IdFuncionario { get; set; }
+        public int IdAparelho { get; set; }
+        public int IdSituacaoOs { get; set; }
+
+        [Required(ErrorMessage = "Informe a data de abertura.")]
+        public DateTime? DataAbertura { get; set; }
+
+        public bool TemGarantia { get; set; }
+
+        [StringLength(20, ErrorMessage = "A NF aceita até 20 caracteres.")]
+        public string? NotaOriginal { get; set; }
+
+        [StringLength(10, ErrorMessage = "Aceita até 10 caracteres.")]
+        public string? TipoAtendimento { get; set; }
+
+        [StringLength(20, ErrorMessage = "O solicitante aceita até 20 caracteres.")]
+        public string? Solicitante { get; set; }
+
+        [StringLength(30, ErrorMessage = "Aceita até 30 caracteres.")]
+        public string? ModeloAparelho { get; set; }
+
+        [StringLength(10, ErrorMessage = "Aceita até 10 caracteres.")]
+        public string? Serie { get; set; }
+
+        [StringLength(5, ErrorMessage = "Aceita até 5 caracteres.")]
+        public string? Voltagem { get; set; }
+
+        [StringLength(50, ErrorMessage = "Aceita até 50 caracteres.")]
+        public string? Acessorio { get; set; }
+
+        [StringLength(150, ErrorMessage = "As anotações aceitam até 150 caracteres.")]
+        public string? Anotacao { get; set; }
+
+        public decimal Valor { get; set; }
+
+        public List<int> Defeitos { get; set; } = [];
+    }
+}

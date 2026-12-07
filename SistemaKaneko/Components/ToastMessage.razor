@@ -1,0 +1,14 @@
+@if (!string.IsNullOrWhiteSpace(Message))
+{
+    <div class="toast-message @(IsError ? "toast-error" : "toast-success")" role="status">
+        <span class="toast-icon">@(IsError ? "!" : "✓")</span>
+        <span>@Message</span>
+        <button type="button" class="toast-close" aria-label="Fechar mensagem" @onclick="OnClose">×</button>
+    </div>
+}
+
+@code {
+    [Parameter] public string? Message { get; set; }
+    [Parameter] public bool IsError { get; set; }
+    [Parameter] public EventCallback OnClose { get; set; }
+}

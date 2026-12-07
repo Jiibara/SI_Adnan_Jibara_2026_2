@@ -1,0 +1,113 @@
+﻿@implements IDisposable
+@inject PermissoesService Permissoes
+
+<div class="marca">
+    <a class="marca-nome" href="">KERP</a>
+</div>
+
+<input type="checkbox" title="Menu" class="navbar-toggler" />
+
+<div class="nav-scrollable" onclick="document.querySelector('.navbar-toggler').click()">
+    <nav class="flex-column">
+        <div class="secao">
+            <div class="nav-item">
+                <NavLink class="nav-link" href="" Match="NavLinkMatch.All">Início</NavLink>
+            </div>
+        </div>
+
+        @foreach (var secao in Secoes)
+        {
+            var itens = secao.Itens.Where(i => Pode(i.Modulo)).ToList();
+            if (itens.Count == 0) continue;
+
+            <div class="secao" @key="secao.Titulo">
+                <div class="secao-titulo">@secao.Titulo</div>
+                @foreach (var item in itens)
+                {
+                    <div class="nav-item" @key="item.Href">
+                        <NavLink class="nav-link" href="@item.Href" Match="@item.Match">@item.Rotulo</NavLink>
+                    </div>
+                }
+            </div>
+        }
+    </nav>
+</div>
+
+@code {
+    [CascadingParameter] private Task<AuthenticationState> AuthState { get; set; } = default!;
+
+    private sealed record ItemMenu(string Modulo, string Rotulo, string Href, NavLinkMatch Match = NavLinkMatch.Prefix);
+    private sealed record SecaoMenu(string Titulo, ItemMenu[] Itens);
+
+    // Menu por seção. Cada item só aparece se o usuário pode "pesquisar" no módulo dele;
+    // seção sem nenhum item visível some. Tela nova: incluir aqui (e no catálogo ModulosSistema).
+    private static readonly SecaoMenu[] Secoes =
+    [
+        new("Cadastros",
+        [
+            new(ModulosSistema.Clientes, "Clientes", "clientes"),
+            new(ModulosSistema.Fornecedores, "Fornecedores", "fornecedores"),
+            new(ModulosSistema.Transportadores, "Transportadores", "transportadores"),
+            new(ModulosSistema.Veiculos, "Veículos", "veiculos"),
+            new(ModulosSistema.Funcionarios, "Funcionários", "funcionarios"),
+            new(ModulosSistema.FuncoesFuncionario, "Funções de Funcionário", "funcoesfuncionario"),
+            new(ModulosSistema.Paises, "Países", "paises"),
+            new(ModulosSistema.Estados, "Estados", "estados"),
+            new(ModulosSistema.Cidades, "Cidades", "cidades"),
+        ]),
+        new("Produtos e serviços",
+        [
+            new(ModulosSistema.Produtos, "Produtos", "produtos"),
+            new(ModulosSistema.Marcas, "Marcas", "marcas"),
+            new(ModulosSistema.Modelos, "Modelos", "modelos"),
+            new(ModulosSistema.CategoriasProduto, "Categorias de Produtos", "categoriasproduto"),
+            new(ModulosSistema.Servicos, "Serviços", "servicos"),
+            new(ModulosSistema.Procedimentos, "Procedimentos", "procedimentos"),
+            new(ModulosSistema.CategoriasServico, "Categorias de Serviços", "categoriasservico"),
+        ]),
+        new("Ordem de serviço",
+        [
+            // Match.All: senão "Ordens de Serviço" ficaria marcado também na OS Técnica (/ordensservico/tecnica).
+            new(ModulosSistema.OrdensServico, "Ordens de Serviço", "ordensservico", NavLinkMatch.All),
+            new(ModulosSistema.OsTecnica, "OS Técnica", "ordensservico/tecnica"),
+            new(ModulosSistema.Aparelhos, "Aparelhos", "aparelhos"),
+            new(ModulosSistema.TiposDefeito, "Tipos de Defeito", "tiposdefeito"),
+            new(ModulosSistema.Defeitos, "Defeitos", "defeitos"),
+            new(ModulosSistema.SituacoesOs, "Situações de OS", "situacoesos"),
+        ]),
+        new("Compras e fiscal",
+        [
+            new(ModulosSistema.Compras, "Compras", "compras"),
+            new(ModulosSistema.NotasEntrada, "Notas de Entrada", "notasentrada"),
+            new(ModulosSistema.NotasSaida, "Notas de Saída", "notassaida"),
+            new(ModulosSistema.NotasServico, "Notas de Serviço", "notasservico"),
+        ]),
+        new("Financeiro",
+        [
+            new(ModulosSistema.ContasPagar, "Contas a Pagar", "contaspagar"),
+            new(ModulosSistema.ContasPagarAvulsa, "Contas a Pagar Avulsas", "contaspagaravulsa"),
+            new(ModulosSistema.ContasReceber, "Contas a Receber", "contasreceber"),
+            new(ModulosSistema.CondicoesPagamento, "Condições de Pagamento", "condicoespagamento"),
+            new(ModulosSistema.FormasPagamento, "Formas de Pagamento", "formaspagamento"),
+        ]),
+        new("Sistema",
+        [
+            new(ModulosSistema.Usuarios, "Usuários", "usuarios"),
+        ]),
+    ];
+
+    // Fica vazio até as permissões carregarem e se redesenha quando elas mudam
+    // (releitura a cada navegação e a cada 30 s, ver PermissoesService).
+    protected override async Task OnInitializedAsync()
+    {
+        Permissoes.Alteradas += Redesenhar;
+        await Permissoes.CarregarAsync((await AuthState).User);
+        Permissoes.IniciarAtualizacaoPeriodica();
+    }
+
+    private bool Pode(string modulo) => Permissoes.Pode(modulo, Acao.Pesquisar);
+
+    private void Redesenhar() => InvokeAsync(StateHasChanged);
+
+    public void Dispose() => Permissoes.Alteradas -= Redesenhar;
+}

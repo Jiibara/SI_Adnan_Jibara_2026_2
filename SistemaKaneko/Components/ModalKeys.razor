@@ -1,0 +1,68 @@
+@implements IAsyncDisposable
+@inject IJSRuntime JS
+@inject ILogger<ModalKeys> Logger
+@using Microsoft.AspNetCore.Components.Forms
+
+@code {
+    // Atalhos de teclado de um popup. Coloque dentro do @if que abre o popup:
+    // o popup aberto por último é sempre o primeiro a responder (pilha).
+    // Se estiver dentro de um EditForm, o Enter valida o formulário antes de chamar OnEnter.
+    [CascadingParameter] private EditContext? EditContext { get; set; }
+
+    // Esc: normalmente "tentar fechar" (que pede confirmação se estiver alterado).
+    [Parameter] public EventCallback OnEscape { get; set; }
+
+    // Enter: normalmente "salvar". Deixe vazio para o popup ignorar o Enter.
+    [Parameter] public EventCallback OnEnter { get; set; }
+
+    private readonly string _id = Guid.NewGuid().ToString("N");
+    private DotNetObjectReference<ModalKeys>? _ref;
+    private bool _registrado;
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (!firstRender) return;
+
+        try
+        {
+            _ref = DotNetObjectReference.Create(this);
+            await JS.InvokeVoidAsync("modalKeys.register", _id, _ref, OnEnter.HasDelegate);
+            _registrado = true;
+        }
+        catch (JSException ex)
+        {
+            // Não derruba o circuito: os atalhos apenas ficam desativados.
+            Logger.LogWarning(ex, "modal-keys.js não foi carregado. Verifique o <script> no App.razor.");
+        }
+        catch (JSDisconnectedException) { }
+    }
+
+    [JSInvokable]
+    public async Task Escape()
+    {
+        if (OnEscape.HasDelegate)
+            await OnEscape.InvokeAsync();
+    }
+
+    [JSInvokable]
+    public async Task Enter()
+    {
+        if (!OnEnter.HasDelegate) return;
+        if (EditContext is not null && !EditContext.Validate()) return;
+
+        await OnEnter.InvokeAsync();
+    }
+
+    public async ValueTask DisposeAsync()
+    {
+        try
+        {
+            if (_registrado)
+                await JS.InvokeVoidAsync("modalKeys.unregister", _id);
+        }
+        catch (JSDisconnectedException) { }
+        catch (InvalidOperationException) { }
+
+        _ref?.Dispose();
+    }
+}

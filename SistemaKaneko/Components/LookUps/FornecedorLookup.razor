@@ -1,0 +1,150 @@
+﻿@inherits LookupBase
+@using System.Text
+@using SistemaKaneko.Models
+@using SistemaKaneko.Data
+@using SistemaKaneko.Components.Pages.Parceiros
+@inject FornecedoresRepository FornecedoresRepo
+@inject CidadesRepository CidadesRepo
+@inject ILogger<FornecedorLookup> Logger
+
+<LookupModal Titulo="Consulta de Fornecedores"
+             Subtitulo="@Subtitulo"
+             OnFechar="Fechar"
+             @bind-Pesquisa="pesquisa"
+             Placeholder="Pesquisar fornecedor, CPF/CNPJ ou cidade"
+             Itens="@Filtrados"
+             Carregando="@carregando"
+             TextoCarregando="Carregando fornecedores..."
+             TituloVazio="Nenhum fornecedor encontrado">
+    <Acoes>
+        @if (PermitirCadastro && Pode(ModulosSistema.Fornecedores, Acao.Incluir))
+        {
+            <button type="button" class="btn-primary btn-small" @onclick="AbrirCadastro">+ Novo fornecedor</button>
+        }
+    </Acoes>
+    <Cabecalho>
+        <tr>
+            <th class="text-right">Cód.</th>
+            <th>Fornecedor</th>
+            <th>CPF/CNPJ</th>
+            <th>Cidade</th>
+            <th>Situação</th>
+            <th></th>
+        </tr>
+    </Cabecalho>
+    <Linha Context="e">
+        <tr @key="e.IdFornecedor">
+            <td class="text-right mono">@e.IdFornecedor</td>
+            <td class="cell-name">
+                @(e.Fornecedor ?? "—")
+                @if (!string.IsNullOrWhiteSpace(e.NomeFantasia))
+                {
+                    <div class="cell-sub">@e.NomeFantasia</div>
+                }
+            </td>
+            <td class="mono">@(string.IsNullOrWhiteSpace(e.CpfCnpj) ? "—" : FormatarDocumento(e.CpfCnpj))</td>
+            <td>@NomeCidade(e)</td>
+            <td><StatusBadge Ativo="@e.Ativo" /></td>
+            <td class="text-right">
+                <button type="button" class="btn-action btn-select"
+                        disabled="@(e.Ativo != true)"
+                        @onclick="() => Selecionar(e)">
+                    Selecionar
+                </button>
+            </td>
+        </tr>
+    </Linha>
+</LookupModal>
+
+@if (cadastrando)
+{
+    <CadastroEmbutido>
+        <FornecedoresPagina Embutido="true" OnCadastrado="CadastradoAsync" OnFechado="() => cadastrando = false" />
+    </CadastroEmbutido>
+}
+
+<ToastMessage Message="@MensagemToast" IsError="@(!ToastSucesso)" OnClose="FecharToast" />
+
+@code {
+    [Parameter] public EventCallback<Fornecedores> OnSelect { get; set; }
+    [Parameter] public EventCallback OnClose { get; set; }
+
+    // Exibe o botão "+ Novo fornecedor" (abre o cadastro completo).
+    [Parameter] public bool PermitirCadastro { get; set; } = true;
+
+    [Parameter] public string Subtitulo { get; set; } = "Selecione o fornecedor";
+
+    private List<Fornecedores> fornecedores = [];
+    private List<Cidades> cidades = [];
+
+    private string pesquisa = "";
+
+    private bool carregando = true;
+    private bool cadastrando;
+
+    private List<Fornecedores> Filtrados
+    {
+        get
+        {
+            var f = (pesquisa ?? "").Trim();
+            var digitos = Digitos(f);
+
+            return fornecedores
+                .Where(e => f.Length == 0
+                    || $"{e.IdFornecedor} {e.Fornecedor} {e.NomeFantasia} {FormatarDocumento(e.CpfCnpj)} {NomeCidade(e)}"
+                        .Contains(f, StringComparison.OrdinalIgnoreCase)
+                    || (digitos.Length > 0 && Digitos(e.CpfCnpj).Contains(digitos)))
+                .OrderBy(e => e.Fornecedor ?? "")
+                .ToList();
+        }
+    }
+
+    private string NomeCidade(Fornecedores e) =>
+        e.Cidade?.Cidade ?? cidades.FirstOrDefault(c => c.IdCidade == e.IdCidade)?.Cidade ?? "—";
+
+    protected override async Task OnInitializedAsync() => await CarregarAsync();
+
+    private async Task CarregarAsync()
+    {
+        carregando = true;
+        try
+        {
+            var resultFornecedores = await FornecedoresRepo.ListarAsync();
+            fornecedores = resultFornecedores?.ToList() ?? [];
+
+            var resultCidades = await CidadesRepo.ListarAsync();
+            cidades = resultCidades?.ToList() ?? [];
+        }
+        catch (Exception ex)
+        {
+            Logger.LogError(ex, "Falha ao listar fornecedores");
+            fornecedores = [];
+            cidades = [];
+            MostrarToast("Não foi possível carregar os fornecedores.", false);
+        }
+        finally
+        {
+            carregando = false;
+        }
+    }
+
+    private Task Fechar() => OnClose.InvokeAsync();
+
+    private Task Selecionar(Fornecedores e) => OnSelect.InvokeAsync(e);
+
+    // ===== "+ Novo": cadastro completo (FornecedoresPagina embutida) =====
+
+    private void AbrirCadastro()
+    {
+        if (SemPermissao(ModulosSistema.Fornecedores, Acao.Incluir)) return;
+        cadastrando = true;
+    }
+
+    private async Task CadastradoAsync(int id)
+    {
+        cadastrando = false;
+        await CarregarAsync();
+        var novo = fornecedores.FirstOrDefault(x => x.IdFornecedor == id);
+        await SelecionarCadastradoAsync(novo, novo?.Ativo, OnSelect);
+    }
+}

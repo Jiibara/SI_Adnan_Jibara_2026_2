@@ -1,0 +1,402 @@
+@page "/"
+@inherits PaginaBase
+@inject PainelRepository PainelRepo
+@inject OrdemServicoRepository OsRepo
+@inject ILogger<Inicio> Logger
+
+<PageTitle>Início</PageTitle>
+
+<div class="page-container">
+    <PageHeader Title="@($"Olá, {nomeUsuario}")"
+                Label="PAINEL"
+                Description="@(TemAlgumBloco ? $"Resumo de {hoje.ToString("dddd, dd/MM/yyyy", Br)}" : "Escolha uma opção no menu ao lado.")">
+        <Action>
+            @if (TemAlgumBloco)
+            {
+                <button type="button" class="btn-secondary" @onclick="CarregarAsync" disabled="@carregando">
+                    @(carregando ? "Atualizando..." : "Atualizar")
+                </button>
+            }
+        </Action>
+    </PageHeader>
+
+    @if (TemAlgumBloco)
+    {
+        @if (carregando && !carregado)
+        {
+            <div class="table-card">
+                <EmptyState Compact="true" Title="Carregando painel..." />
+            </div>
+        }
+        else
+        {
+            <div class="painel-cards">
+                @if (VerPagar)
+                {
+                    <a class="painel-card @(PagarVencidas.Qtd > 0 ? "painel-alerta" : "")" href="@LinkPagar">
+                        <span class="painel-card-titulo">Contas a pagar vencidas</span>
+                        <strong class="painel-card-valor">@PagarVencidas.Valor.ToString("C2", Br)</strong>
+                        <span class="painel-card-sub">@Parcelas(PagarVencidas.Qtd)</span>
+                    </a>
+                    <a class="painel-card @(PagarAVencer.Qtd > 0 ? "painel-aviso" : "")" href="@LinkPagar">
+                        <span class="painel-card-titulo">A pagar nos próximos @DiasAVencer dias</span>
+                        <strong class="painel-card-valor">@PagarAVencer.Valor.ToString("C2", Br)</strong>
+                        <span class="painel-card-sub">@Parcelas(PagarAVencer.Qtd)</span>
+                    </a>
+                }
+                @if (VerReceber)
+                {
+                    <a class="painel-card @(ReceberVencidas.Qtd > 0 ? "painel-alerta" : "")" href="contasreceber">
+                        <span class="painel-card-titulo">Contas a receber vencidas</span>
+                        <strong class="painel-card-valor">@ReceberVencidas.Valor.ToString("C2", Br)</strong>
+                        <span class="painel-card-sub">@Parcelas(ReceberVencidas.Qtd)</span>
+                    </a>
+                    <a class="painel-card" href="contasreceber">
+                        <span class="painel-card-titulo">A receber nos próximos @DiasAVencer dias</span>
+                        <strong class="painel-card-valor">@ReceberAVencer.Valor.ToString("C2", Br)</strong>
+                        <span class="painel-card-sub">@Parcelas(ReceberAVencer.Qtd)</span>
+                    </a>
+                }
+                @if (VerFaturamento)
+                {
+                    <a class="painel-card painel-ok" href="@LinkFaturamento">
+                        <span class="painel-card-titulo">Faturamento de @hoje.ToString("MMMM", Br)</span>
+                        <strong class="painel-card-valor">@FaturamentoMes.Valor.ToString("C2", Br)</strong>
+                        <span class="painel-card-sub">
+                            @Notas(FaturamentoMes.Qtd) · mês anterior @FaturamentoMesAnterior.Valor.ToString("C2", Br)
+                        </span>
+                    </a>
+                }
+                @if (VerOs)
+                {
+                    <a class="painel-card" href="ordensservico">
+                        <span class="painel-card-titulo">OS em andamento</span>
+                        <strong class="painel-card-valor">@osAbertas.Count</strong>
+                        <span class="painel-card-sub">@ResumoSituacoes</span>
+                    </a>
+                    <a class="painel-card @(osAFaturar > 0 ? "painel-aviso" : "")" href="@(VerFaturamento ? LinkFaturamento : "ordensservico")">
+                        <span class="painel-card-titulo">OS fechadas a faturar</span>
+                        <strong class="painel-card-valor">@osAFaturar</strong>
+                        <span class="painel-card-sub">sem nota de saída ou de serviço</span>
+                    </a>
+                }
+                @if (VerNotasPendentes)
+                {
+                    <a class="painel-card @(TotalNotasPendentes > 0 ? "painel-aviso" : "")" href="@LinkNotasPendentes">
+                        <span class="painel-card-titulo">Notas pendentes</span>
+                        <strong class="painel-card-valor">@TotalNotasPendentes</strong>
+                        <span class="painel-card-sub">@DetalheNotasPendentes</span>
+                    </a>
+                }
+            </div>
+
+            <div class="painel-listas">
+                @if (VerPagar || VerReceber)
+                {
+                    <div class="table-card">
+                        <div class="painel-lista-titulo">Contas vencidas e dos próximos @DiasAVencer dias</div>
+                        @if (contas.Count == 0)
+                        {
+                            <EmptyState Compact="true" Icon="✓" Title="Nenhuma conta vencida ou a vencer" />
+                        }
+                        else
+                        {
+                            <div class="table-scroll">
+                                <table class="data-table">
+                                    <thead>
+                                        <tr>
+                                            <th>Vencimento</th>
+                                            <th>Tipo</th>
+                                            <th>Nome</th>
+                                            <th>Documento</th>
+                                            <th class="text-right">Em aberto</th>
+                                        </tr>
+                                    </thead>
+                                    <tbody>
+                                        @foreach (var c in contas)
+                                        {
+                                            <tr>
+                                                <td class="mono @(c.Vencimento < hoje ? "painel-vencida" : "")">
+                                                    @c.Vencimento.ToString("dd/MM/yyyy", Br)
+                                                </td>
+                                                <td>@RotuloOrigem(c.Origem)</td>
+                                                <td class="cell-name">@(string.IsNullOrWhiteSpace(c.Nome) ? "—" : c.Nome)</td>
+                                                <td class="mono">@c.Documento</td>
+                                                <td class="text-right mono">@c.Valor.ToString("C2", Br)</td>
+                                            </tr>
+                                        }
+                                    </tbody>
+                                </table>
+                            </div>
+                        }
+                    </div>
+                }
+
+                @if (VerOs)
+                {
+                    <div class="table-card">
+                        <div class="painel-lista-titulo">OS em andamento há mais tempo</div>
+                        @if (osAbertas.Count == 0)
+                        {
+                            <EmptyState Compact="true" Icon="✓" Title="Nenhuma OS em andamento" />
+                        }
+                        else
+                        {
+                            <div class="table-scroll">
+                                <table class="data-table">
+                                    <thead>
+                                        <tr>
+                                            <th class="text-right">OS</th>
+                                            <th>Cliente</th>
+                                            <th>Aparelho</th>
+                                            <th>Situação</th>
+                                            <th class="text-right">Aberta há</th>
+                                        </tr>
+                                    </thead>
+                                    <tbody>
+                                        @foreach (var o in OsMaisAntigas)
+                                        {
+                                            <tr>
+                                                <td class="text-right mono"><a href="@LinkOs(o)">@o.NumeroOs</a></td>
+                                                <td class="cell-name">@(o.Cliente?.Cliente ?? "—")</td>
+                                                <td>@(o.Aparelho?.Aparelho ?? "—")</td>
+                                                <td>@(o.SituacaoOs?.SituacaoOs ?? "—")</td>
+                                                <td class="text-right mono">@DiasAberta(o)</td>
+                                            </tr>
+                                        }
+                                    </tbody>
+                                </table>
+                            </div>
+                        }
+                    </div>
+                }
+
+            </div>
+        }
+    }
+</div>
+
+<ToastMessage Message="@MensagemToast"
+              IsError="@(!ToastSucesso)"
+              OnClose="FecharToast" />
+
+@code {
+    private const int DiasAVencer = 7;
+    private const int MaxContas = 10;
+    private const int MaxOs = 8;
+
+    [CascadingParameter] private Task<AuthenticationState> AuthState { get; set; } = default!;
+
+    private string nomeUsuario = "";
+    private DateOnly hoje = DateOnly.FromDateTime(DateTime.Today);
+
+    private bool carregando;
+    private bool carregado;
+
+    private List<PainelResumoContas> resumoContas = [];
+    private List<PainelConta> contas = [];
+    private List<PainelFaturamento> faturamentoMes = [];
+    private List<PainelFaturamento> faturamentoMesAnterior = [];
+    private PainelNotasPendentes notasPendentes = new(0, 0, 0);
+    private List<OrdemServicos> osAbertas = [];
+    private int osAFaturar;
+
+    // ===== Quais blocos o usuário vê (permissão "pesquisar" no módulo de cada um) =====
+
+    private bool Ver(string modulo) => Pode(modulo, Acao.Pesquisar);
+
+    private bool VerContasPagar => Ver(ModulosSistema.ContasPagar);
+    private bool VerContasAvulsa => Ver(ModulosSistema.ContasPagarAvulsa);
+    private bool VerPagar => VerContasPagar || VerContasAvulsa;
+    private bool VerReceber => Ver(ModulosSistema.ContasReceber);
+    private bool VerNotasSaida => Ver(ModulosSistema.NotasSaida);
+    private bool VerNotasServico => Ver(ModulosSistema.NotasServico);
+    private bool VerFaturamento => VerNotasSaida || VerNotasServico;
+    private bool VerNotasEntrada => Ver(ModulosSistema.NotasEntrada);
+    private bool VerNotasPendentes => VerNotasEntrada || VerFaturamento;
+    private bool VerOs => Ver(ModulosSistema.OrdensServico);
+
+    private bool TemAlgumBloco => VerPagar || VerReceber || VerFaturamento || VerNotasPendentes || VerOs;
+
+    // ===== Valores =====
+
+    private (int Qtd, decimal Valor) Somar(Func<PainelResumoContas, bool> filtro, bool vencidas)
+    {
+        var linhas = resumoContas.Where(filtro).ToList();
+        return vencidas
+            ? (linhas.Sum(r => r.VencidasQtd), linhas.Sum(r => r.VencidasValor))
+            : (linhas.Sum(r => r.AVencerQtd), linhas.Sum(r => r.AVencerValor));
+    }
+
+    private static bool EhPagar(PainelResumoContas r) => r.Origem is OrigemContaPainel.Pagar or OrigemContaPainel.Avulsa;
+
+    private (int Qtd, decimal Valor) PagarVencidas => Somar(EhPagar, true);
+    private (int Qtd, decimal Valor) PagarAVencer => Somar(EhPagar, false);
+    private (int Qtd, decimal Valor) ReceberVencidas => Somar(r => r.Origem == OrigemContaPainel.Receber, true);
+    private (int Qtd, decimal Valor) ReceberAVencer => Somar(r => r.Origem == OrigemContaPainel.Receber, false);
+
+    // Faturamento só dos tipos de nota que o usuário pode ver.
+    private (int Qtd, decimal Valor) Faturado(List<PainelFaturamento> lista)
+    {
+        var visiveis = lista.Where(f =>
+            (f.TipoNota == TiposNotaSaida.Produto && VerNotasSaida) ||
+            (f.TipoNota == TiposNotaSaida.Servico && VerNotasServico)).ToList();
+        return (visiveis.Sum(f => f.Quantidade), visiveis.Sum(f => f.Valor));
+    }
+
+    private (int Qtd, decimal Valor) FaturamentoMes => Faturado(faturamentoMes);
+    private (int Qtd, decimal Valor) FaturamentoMesAnterior => Faturado(faturamentoMesAnterior);
+
+    private int TotalNotasPendentes =>
+        (VerNotasEntrada ? notasPendentes.Entrada : 0) +
+        (VerNotasSaida ? notasPendentes.Produto : 0) +
+        (VerNotasServico ? notasPendentes.Servico : 0);
+
+    private string DetalheNotasPendentes
+    {
+        get
+        {
+            var partes = new List<string>();
+            if (VerNotasEntrada) partes.Add($"{notasPendentes.Entrada} de entrada");
+            if (VerNotasSaida) partes.Add($"{notasPendentes.Produto} de saída");
+            if (VerNotasServico) partes.Add($"{notasPendentes.Servico} de serviço");
+            return string.Join(" · ", partes);
+        }
+    }
+
+    private string ResumoSituacoes =>
+        osAbertas.Count == 0
+            ? "nenhuma aberta"
+            : string.Join(" · ", osAbertas
+                .GroupBy(o => o.SituacaoOs?.SituacaoOs ?? "SEM SITUAÇÃO")
+                .OrderByDescending(g => g.Count())
+                .Select(g => $"{g.Key.ToLower(Br)}: {g.Count()}"));
+
+    private IEnumerable<OrdemServicos> OsMaisAntigas =>
+        osAbertas.OrderBy(o => o.DataAtendimento == default ? DateOnly.MaxValue : o.DataAtendimento)
+                 .ThenBy(o => o.NumeroOs)
+                 .Take(MaxOs);
+
+    // ===== Links (cada card leva à tela de onde vêm os números) =====
+
+    private string LinkPagar => VerContasPagar ? "contaspagar" : "contaspagaravulsa";
+    private string LinkFaturamento => VerNotasSaida ? "notassaida" : "notasservico";
+
+    private string LinkNotasPendentes =>
+        VerNotasEntrada && notasPendentes.Entrada > 0 ? "notasentrada"
+        : VerNotasSaida && notasPendentes.Produto > 0 ? "notassaida"
+        : VerNotasServico && notasPendentes.Servico > 0 ? "notasservico"
+        : VerNotasEntrada ? "notasentrada" : LinkFaturamento;
+
+    private string LinkOs(OrdemServicos o) =>
+        Ver(ModulosSistema.OsTecnica)
+            ? $"ordensservico/tecnica/{o.NumeroOs}"
+            : $"ordensservico/abertura/{o.NumeroOs}";
+
+    // ===== Textos =====
+
+    private static string Parcelas(int qtd) => qtd switch
+    {
+        0 => "nenhuma parcela",
+        1 => "1 parcela",
+        _ => $"{qtd} parcelas"
+    };
+
+    private static string Notas(int qtd) => qtd == 1 ? "1 nota" : $"{qtd} notas";
+
+    private static string RotuloOrigem(string origem) => origem switch
+    {
+        OrigemContaPainel.Pagar => "A pagar",
+        OrigemContaPainel.Avulsa => "A pagar (avulsa)",
+        OrigemContaPainel.Receber => "A receber",
+        _ => origem
+    };
+
+    private string DiasAberta(OrdemServicos o)
+    {
+        if (o.DataAtendimento == default) return "—";
+        var dias = hoje.DayNumber - o.DataAtendimento.DayNumber;
+        return dias switch
+        {
+            <= 0 => "hoje",
+            1 => "1 dia",
+            _ => $"{dias} dias"
+        };
+    }
+
+    // ===== Carga =====
+
+    // Dispara a consulta sem trocar de thread; as consultas rodam ao mesmo tempo (cada uma com sua conexão).
+    private static Task Rodar(Func<Task> consulta) => consulta();
+
+    protected override async Task OnInitializedAsync()
+    {
+        var estado = await AuthState;
+        nomeUsuario = estado.User.Identity?.Name ?? "";
+        await Permissoes.CarregarAsync(estado.User);
+        await CarregarAsync();
+    }
+
+    // Ganhou ou perdeu acesso a algum módulo: recarrega os blocos.
+    protected override Task AoAlterarPermissoesAsync() => CarregarAsync();
+
+    private async Task CarregarAsync()
+    {
+        if (carregando || !TemAlgumBloco) return;
+
+        carregando = true;
+        hoje = DateOnly.FromDateTime(DateTime.Today);
+
+        try
+        {
+            var inicioMes = new DateOnly(hoje.Year, hoje.Month, 1);
+            var tarefas = new List<Task>();
+
+            if (VerPagar || VerReceber)
+            {
+                var origens = new List<string>();
+                if (VerContasPagar) origens.Add(OrigemContaPainel.Pagar);
+                if (VerContasAvulsa) origens.Add(OrigemContaPainel.Avulsa);
+                if (VerReceber) origens.Add(OrigemContaPainel.Receber);
+
+                tarefas.Add(Rodar(async () =>
+                    (resumoContas, contas) = await PainelRepo.ContasAsync(origens, hoje, hoje.AddDays(DiasAVencer), MaxContas)));
+            }
+
+            if (VerFaturamento)
+            {
+                tarefas.Add(Rodar(async () =>
+                    faturamentoMes = await PainelRepo.FaturamentoAsync(inicioMes, inicioMes.AddMonths(1).AddDays(-1))));
+                tarefas.Add(Rodar(async () =>
+                    faturamentoMesAnterior = await PainelRepo.FaturamentoAsync(inicioMes.AddMonths(-1), inicioMes.AddDays(-1))));
+            }
+
+            if (VerNotasPendentes)
+                tarefas.Add(Rodar(async () => notasPendentes = await PainelRepo.NotasPendentesAsync()));
+
+            if (VerOs)
+            {
+                // Mesmas regras da tela de OS (situação pelo nome, faturável = fechada e não cancelada).
+                tarefas.Add(Rodar(async () => osAbertas = (await OsRepo.ListarAbertasAsync()).ToList()));
+                tarefas.Add(Rodar(async () =>
+                {
+                    var produto = await OsRepo.ListarFaturaveisAsync(TiposNotaSaida.Produto);
+                    var servico = await OsRepo.ListarFaturaveisAsync(TiposNotaSaida.Servico);
+                    osAFaturar = produto.Select(o => o.NumeroOs).Union(servico.Select(o => o.NumeroOs)).Count();
+                }));
+            }
+
+            await Task.WhenAll(tarefas);
+            carregado = true;
+        }
+        catch (Exception ex)
+        {
+            Logger.LogError(ex, "Falha ao carregar o painel inicial");
+            MostrarToast("Não foi possível carregar o painel. Tente atualizar.", false);
+        }
+        finally
+        {
+            carregando = false;
+        }
+    }
+}

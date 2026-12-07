@@ -1,0 +1,2 @@
+# Estatística de linguagens do GitHub: as telas Blazor (.razor) contam como C#
+*.razor linguist-language=C#

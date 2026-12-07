@@ -1,0 +1,17 @@
+<div class="search-box @CssClass">
+    <span class="search-icon">⌕</span>
+    <input type="text"
+           placeholder="@Placeholder"
+           value="@Value"
+           @oninput="AoAlterar" />
+</div>
+
+@code {
+    [Parameter] public string Value { get; set; } = "";
+    [Parameter] public EventCallback<string> ValueChanged { get; set; }
+    [Parameter] public string Placeholder { get; set; } = "Pesquisar...";
+    [Parameter] public string CssClass { get; set; } = "";
+
+    private Task AoAlterar(ChangeEventArgs e) =>
+        ValueChanged.InvokeAsync(e.Value?.ToString() ?? "");
+}

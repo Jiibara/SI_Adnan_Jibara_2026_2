@@ -1,0 +1,25 @@
+# Build e IDE
+bin/
+obj/
+.vs/
+.vscode/
+.idea/
+*.user
+*.suo
+TestResults/
+*.log
+
+# Cópias de segurança locais (não fazem parte do código)
+backup-*/
+*_backup_*/
+
+# Configurações locais com segredos de verdade (use variáveis de ambiente ou estes arquivos fora do Git)
+appsettings.*.local.json
+*.env
+
+# Sistema operacional
+Thumbs.db
+.DS_Store
+
+# E-mails gravados em pasta no desenvolvimento (Email:Pasta)
+emails-dev/

@@ -1,0 +1,20 @@
+@* Diálogo "Fechar sem salvar?" das telas que herdam FormularioBase. *@
+
+@if (Visivel)
+{
+    <ModalKeys OnEscape="OnContinuar" />
+    <ConfirmDialog Title="Fechar sem salvar?"
+                   Message="@Mensagem"
+                   Icon="!"
+                   CancelText="Continuar editando"
+                   ConfirmText="Fechar mesmo assim"
+                   OnCancel="OnContinuar"
+                   OnConfirm="OnDescartar" />
+}
+
+@code {
+    [Parameter] public bool Visivel { get; set; }
+    [Parameter] public string Mensagem { get; set; } = "As alterações realizadas serão descartadas. Deseja continuar?";
+    [Parameter] public EventCallback OnContinuar { get; set; }
+    [Parameter] public EventCallback OnDescartar { get; set; }
+}

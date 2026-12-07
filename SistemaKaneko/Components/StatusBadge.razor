@@ -1,0 +1,9 @@
+<span class="status @(Ativo == true ? "status-active" : "status-inactive")">
+    @(Ativo == true ? TextoAtivo : TextoInativo)
+</span>
+
+@code {
+    [Parameter] public bool? Ativo { get; set; }
+    [Parameter] public string TextoAtivo { get; set; } = "Ativo";
+    [Parameter] public string TextoInativo { get; set; } = "Inativo";
+}

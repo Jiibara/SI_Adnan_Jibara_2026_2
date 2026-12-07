@@ -1,0 +1,92 @@
+.login-pagina {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    min-height: 100vh;
+    padding: 24px;
+    background: var(--k-fundo);
+}
+
+.login-coluna {
+    width: 100%;
+    max-width: 360px;
+}
+
+.login-marca {
+    margin-bottom: 16px;
+    color: var(--k-texto);
+    font-size: 20px;
+    font-weight: 600;
+    letter-spacing: .03em;
+    text-align: center;
+}
+
+.login-caixa {
+    padding: 24px;
+    background: #fff;
+    border: 1px solid var(--k-borda);
+    border-radius: 8px;
+}
+
+/* Conteudo comum das telas que usam este layout (login, esqueceu a senha, redefinir senha).
+   ::deep: os elementos sao renderizados pelas paginas (outros componentes). */
+.login-caixa ::deep .login-titulo {
+    margin: 0 0 16px;
+    color: var(--k-texto);
+    font-size: 18px;
+    font-weight: 600;
+}
+
+.login-caixa ::deep .login-texto {
+    margin: 0 0 16px;
+    color: var(--k-texto-suave);
+    font-size: 14px;
+    line-height: 1.45;
+}
+
+.login-caixa ::deep .login-form {
+    display: flex;
+    flex-direction: column;
+    gap: 14px;
+}
+
+.login-caixa ::deep .login-erro,
+.login-caixa ::deep .login-aviso {
+    padding: 8px 12px;
+    border-radius: var(--k-raio);
+    font-size: 14px;
+    line-height: 1.45;
+}
+
+.login-caixa ::deep .login-erro {
+    border: 1px solid #f0c4bf;
+    background: #fdf0ee;
+    color: var(--k-perigo);
+}
+
+.login-caixa ::deep .login-aviso {
+    border: 1px solid #b7dcc4;
+    background: #eef8f1;
+    color: #1e6b3a;
+}
+
+.login-caixa ::deep .login-botao {
+    width: 100%;
+    margin-top: 4px;
+}
+
+.login-caixa ::deep .login-links {
+    display: flex;
+    justify-content: center;
+    margin-top: 16px;
+    font-size: 14px;
+}
+
+.login-caixa ::deep .login-links a {
+    color: var(--k-primaria);
+    text-decoration: none;
+}
+
+.login-caixa ::deep .login-links a:hover {
+    text-decoration: underline;
+}

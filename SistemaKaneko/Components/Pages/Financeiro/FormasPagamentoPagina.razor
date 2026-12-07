@@ -1,0 +1,339 @@
+﻿@page "/formaspagamento"
+@attribute [Modulo(ModulosSistema.FormasPagamento)]
+@attribute [Microsoft.AspNetCore.Authorization.Authorize]
+@inherits FormularioBase
+@using System.ComponentModel.DataAnnotations
+@using Microsoft.AspNetCore.Components.Forms
+@using Npgsql
+@using SistemaKaneko.Models
+@using SistemaKaneko.Data
+@using SistemaKaneko.Components
+@inject FormasPagamentoRepository Repo
+@inject ILogger<FormasPagamentoPagina> Logger
+
+@* Aberta pelo "+ Novo" de uma consulta (Embutido): só o formulário, sem a listagem. *@
+@if (!Embutido)
+{
+    <PageTitle>Formas De Pagamento</PageTitle>
+
+    <div class="page-container">
+        <PageHeader Title="Formas De Pagamento"
+                    Label="CADASTROS"
+                    Description="Consulta e gerenciamento de formas de pagamento">
+            <Action>
+                @if (Pode(ModulosSistema.FormasPagamento, Acao.Incluir))
+                {
+                    <button type="button" class="btn-primary" @onclick="Novo">
+                        <span>+</span> Nova Forma De Pagamento
+                    </button>
+                }
+            </Action>
+        </PageHeader>
+
+        <TabelaCadastro Itens="@Filtrados"
+                        @bind-Filtro="filtro"
+                        Placeholder="Pesquisar forma de pagamento"
+                        Carregando="@carregando"
+                        TextoCarregando="Carregando formas de pagamento..."
+                        TituloVazio="Nenhuma forma de pagamento encontrada"
+                        DescricaoVazio="Cadastre uma nova forma de pagamento ou altere sua pesquisa.">
+            <Cabecalho>
+                <tr>
+                    <th class="text-right">Cód.</th>
+                    <th>Forma de Pagamento</th>
+                    <th>Situação</th>
+                    <th>Última alteração</th>
+                    <th>Usuário</th>
+                    <th class="text-right">Ações</th>
+                </tr>
+            </Cabecalho>
+            <Linha Context="f">
+                <tr @key="f.IdFormaPagamento">
+                    <td class="text-right mono">@f.IdFormaPagamento</td>
+                    <td class="cell-name">@(f.FormaPagamento ?? "—")</td>
+                    <td><StatusBadge Ativo="@f.Ativo" /></td>
+                    <td>@f.DataUltimaAlteracao.ToString("dd/MM/yyyy HH:mm")</td>
+                    <td class="mono">@(f.IdUsuarioUltimaAlteracao?.ToString() ?? "—")</td>
+                    <td>
+                        <ActionButtons OnEdit="@(() => EditarAsync(f.IdFormaPagamento))"
+                                       OnDelete="@(() => AbrirConfirmacao(f))"
+                                       PodeEditar="@Pode(ModulosSistema.FormasPagamento, Acao.Editar)"
+                                       PodeExcluir="@Pode(ModulosSistema.FormasPagamento, Acao.Deletar)" />
+                    </td>
+                </tr>
+            </Linha>
+            <Rodape>
+                <span>Total de formas de pagamento: <strong>@(todos?.Count ?? 0)</strong></span>
+            </Rodape>
+        </TabelaCadastro>
+    </div>
+}
+
+@if (mostrandoForm)
+{
+    <EditForm @ref="editForm" Model="form" OnValidSubmit="SalvarAsync">
+        <DataAnnotationsValidator />
+        <ModalKeys OnEscape="TentarFechar" OnEnter="SalvarAsync" />
+        <ModalShell Title="@(form.IdFormaPagamento == 0 ? "Nova Forma de Pagamento" : "Editar Forma de Pagamento")"
+                    OnRequestClose="TentarFechar">
+            <HeaderContent>
+                <div class="modal-header-status">
+                    <span class="modal-badge @(form.IdFormaPagamento == 0 ? "badge-new" : "badge-edit")">
+                        @(form.IdFormaPagamento == 0 ? "INSERIR" : "ALTERAR")
+                    </span>
+                    <label class="modal-header-active">
+                        <InputCheckbox @bind-Value="form.Ativo" />
+                        <span>Ativo</span>
+                    </label>
+                </div>
+            </HeaderContent>
+            <ChildContent>
+                <div class="form-grid" style="--cols: 80px minmax(200px, 1fr)">
+                    <div class="field">
+                        <label>Código</label>
+                        <InputNumero TValue="int" class="form-input readonly-field" style="text-align: right;" @bind-Value="form.IdFormaPagamento" readonly />
+                    </div>
+
+                    <div class="field">
+                        <label>Forma de Pagamento <span>*</span></label>
+                        <InputUpper class="form-input" @bind-Value="form.FormaPagamento" maxlength="20" placeholder="" />
+                        <ValidationMessage For="@(() => form.FormaPagamento)" />
+                    </div>
+                </div>
+            </ChildContent>
+
+            <FooterContent>
+                <button type="button" class="btn-secondary" @onclick="TentarFechar" disabled="@salvando">Cancelar</button>
+                <button type="submit" class="btn-primary" disabled="@salvando">
+                    @(salvando ? "Salvando..." : form.IdFormaPagamento == 0 ? "Cadastrar" : "Salvar alterações")
+                </button>
+            </FooterContent>
+        </ModalShell>
+    </EditForm>
+}
+
+<ConfirmarDescarte Visivel="ConfirmandoDescarte" OnContinuar="ContinuarEditando" OnDescartar="DescartarAlteracoes" />
+
+@if (confirmandoExclusao is not null)
+{
+    <ModalKeys OnEscape="FecharConfirmacao" />
+    <ConfirmDialog Title="Excluir forma de pagamento?"
+                   Message="@($"Deseja realmente excluir a forma de pagamento {confirmandoExclusao.FormaPagamento}? Essa operação não poderá ser desfeita.")"
+                   Icon="!"
+                   CancelText="Cancelar"
+                   ConfirmText="Excluir"
+                   BusyText="Excluindo..."
+                   Danger="true"
+                   Busy="@excluindo"
+                   OnCancel="FecharConfirmacao"
+                   OnConfirm="ExcluirAsync" />
+}
+
+<ToastMessage Message="@MensagemToast"
+              IsError="@(!ToastSucesso)"
+              OnClose="FecharToast" />
+
+@code {
+    private List<FormasPagamento>? todos;
+    private FormFormaPagamento form = new();
+    private EditForm? editForm;
+
+    private string filtro = "";
+    private bool carregando = true;
+    private bool mostrandoForm;
+    private bool salvando;
+    private bool excluindo;
+    private FormasPagamento? confirmandoExclusao;
+
+    private List<FormasPagamento> Filtrados
+    {
+        get
+        {
+            if (todos is null) return [];
+            var f = (filtro ?? "").Trim();
+            if (f.Length == 0) return todos;
+            return todos.Where(p => $"{p.IdFormaPagamento} {p.FormaPagamento}"
+                .Contains(f, StringComparison.OrdinalIgnoreCase)).ToList();
+        }
+    }
+
+    protected override async Task OnInitializedAsync()
+    {
+        await CarregarAsync();
+        if (Embutido) Novo();
+    }
+
+    private async Task CarregarAsync()
+    {
+        carregando = true;
+        try
+        {
+            var resultado = await Repo.ListarAsync();
+            todos = resultado?.ToList() ?? [];
+        }
+        catch (Exception ex)
+        {
+            Logger.LogError(ex, "Falha ao listar formas de pagamento");
+            todos ??= [];
+            MostrarToast("Não foi possível carregar as formas de pagamento.", false);
+        }
+        finally
+        {
+            carregando = false;
+        }
+    }
+
+    private void Novo()
+    {
+        if (SemPermissao(ModulosSistema.FormasPagamento, Acao.Incluir)) return;
+        form = new FormFormaPagamento();
+        MarcarComoOriginal(ChaveForm());
+        mostrandoForm = true;
+    }
+
+    private async Task EditarAsync(int id)
+    {
+        if (SemPermissao(ModulosSistema.FormasPagamento, Acao.Editar)) return;
+        try
+        {
+            var p = await Repo.ObterAsync(id);
+
+            if (p is null)
+            {
+                MostrarToast("Forma de Pagamento não encontrada.", false);
+                await CarregarAsync();
+                return;
+            }
+
+            form = new FormFormaPagamento
+                {
+                    IdFormaPagamento = p.IdFormaPagamento,
+                    FormaPagamento = p.FormaPagamento ?? "",
+                    Ativo = p.Ativo ?? true
+                };
+
+            MarcarComoOriginal(ChaveForm());
+            mostrandoForm = true;
+        }
+        catch (Exception ex)
+        {
+            Logger.LogError(ex, "Falha ao carregar a forma de pagamento {Id}", id);
+            MostrarToast("Não foi possível carregar a forma de pagamento.", false);
+        }
+    }
+
+    private string ChaveForm() => $"{form.FormaPagamento}|{form.Ativo}";
+
+    private void TentarFechar()
+    {
+        if (salvando) return;
+        FecharComConfirmacao(ChaveForm(), () => mostrandoForm = false);
+    }
+
+    private async Task SalvarAsync()
+    {
+        if (SemPermissao(ModulosSistema.FormasPagamento, form.IdFormaPagamento == 0 ? Acao.Incluir : Acao.Editar)) return;
+        if (salvando) return;
+        if (editForm?.EditContext is { } contexto && !contexto.Validate()) return;
+
+        salvando = true;
+
+        try
+        {
+            var cadastro = form.IdFormaPagamento == 0;
+
+            var p = new FormasPagamento
+                {
+                    IdFormaPagamento = form.IdFormaPagamento,
+                    FormaPagamento = (form.FormaPagamento ?? "").Trim(),
+                    Ativo = form.Ativo
+                };
+
+            if (cadastro)
+                await Repo.InserirAsync(p);
+            else
+                await Repo.AtualizarAsync(p);
+
+            mostrandoForm = false;
+            if (cadastro && await CadastroConcluidoAsync(p.IdFormaPagamento)) return;
+
+            MostrarToast(
+                cadastro
+                    ? $"Forma de Pagamento \"{p.FormaPagamento}\" cadastrada com sucesso!"
+                    : $"Forma de Pagamento \"{p.FormaPagamento}\" atualizada com sucesso!",
+                true);
+
+            await CarregarAsync();
+        }
+        catch (PostgresException ex) when (ex.SqlState == "23505")
+        {
+            MostrarToast("Já existe uma forma de pagamento cadastrada com esses dados.", false);
+        }
+        catch (PostgresException ex) when (ex.SqlState == "22001")
+        {
+            MostrarToast("A forma de pagamento informada excede o limite de caracteres permitido.", false);
+        }
+        catch (Exception ex)
+        {
+            Logger.LogError(ex, "Falha ao salvar forma de pagamento");
+            MostrarToast("Não foi possível salvar a forma. Verifique os dados e tente novamente.", false);
+        }
+        finally
+        {
+            salvando = false;
+        }
+    }
+
+    private void AbrirConfirmacao(FormasPagamento p) => confirmandoExclusao = p;
+
+    private void FecharConfirmacao()
+    {
+        if (excluindo) return;
+        confirmandoExclusao = null;
+    }
+
+    private async Task ExcluirAsync()
+    {
+        if (SemPermissao(ModulosSistema.FormasPagamento, Acao.Deletar)) return;
+        if (confirmandoExclusao is null || excluindo) return;
+
+        var p = confirmandoExclusao;
+        excluindo = true;
+
+        try
+        {
+            await Repo.ExcluirAsync(p.IdFormaPagamento);
+
+            confirmandoExclusao = null;
+            MostrarToast($"Forma de Pagamento \"{p.FormaPagamento}\" excluída com sucesso!", true);
+
+            await CarregarAsync();
+        }
+        catch (PostgresException ex) when (ex.SqlState == "23503")
+        {
+            confirmandoExclusao = null;
+            MostrarToast($"A forma de pagamento \"{p.FormaPagamento}\" está em uso e não pode ser excluída.", false);
+        }
+        catch (Exception ex)
+        {
+            Logger.LogError(ex, "Falha ao excluir forma de pagamento {Id}", p.IdFormaPagamento);
+            confirmandoExclusao = null;
+            MostrarToast("Não foi possível excluir a forma de pagamento. Tente novamente.", false);
+        }
+        finally
+        {
+            excluindo = false;
+        }
+    }
+
+    private class FormFormaPagamento
+    {
+        public int IdFormaPagamento { get; set; }
+
+        [Required(ErrorMessage = "Informe a Forma de Pagamento.")]
+        [StringLength(20, ErrorMessage = "A Forma de Pagamento aceita até 20 caracteres.")]
+        public string FormaPagamento { get; set; } = "";
+
+        public bool Ativo { get; set; } = true;
+    }
+}

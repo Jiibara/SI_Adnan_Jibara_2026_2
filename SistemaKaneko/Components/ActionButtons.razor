@@ -1,0 +1,26 @@
+<div class="actions">
+    @if (OnEdit.HasDelegate && PodeEditar)
+    {
+        <button type="button" class="btn-action btn-edit" title="@EditTitle" @onclick="OnEdit">Editar</button>
+    }
+    @if (OnDelete.HasDelegate && PodeExcluir)
+    {
+        <button type="button" class="btn-action btn-delete" title="@DeleteTitle" @onclick="OnDelete">Excluir</button>
+    }
+    @if (AdditionalActions is not null)
+    {
+        @AdditionalActions
+    }
+</div>
+
+@code {
+    [Parameter] public EventCallback OnEdit { get; set; }
+    [Parameter] public EventCallback OnDelete { get; set; }
+    // Falso esconde o botão Editar (ex.: PodeEditar="@Pode(ModulosSistema.X, Acao.Editar)").
+    [Parameter] public bool PodeEditar { get; set; } = true;
+    // Falso esconde o botão Excluir.
+    [Parameter] public bool PodeExcluir { get; set; } = true;
+    [Parameter] public string EditTitle { get; set; } = "Editar";
+    [Parameter] public string DeleteTitle { get; set; } = "Excluir";
+    [Parameter] public RenderFragment? AdditionalActions { get; set; }
+}

@@ -1,0 +1,16 @@
+@*
+    Envolve a página de cadastro aberta pelo "+ Novo" de uma consulta (XxxLookup), para o formulário
+    (e as consultas/confirmações que ele abrir) ficar por cima da janela da consulta.
+    Uso no lookup:
+        @if (cadastrando)
+        {
+            <CadastroEmbutido>
+                <MarcasPagina Embutido="true" OnCadastrado="CadastradoAsync" OnFechado="FecharCadastro" />
+            </CadastroEmbutido>
+        }
+*@
+<div class="cadastro-embutido">@ChildContent</div>
+
+@code {
+    [Parameter] public RenderFragment? ChildContent { get; set; }
+}

@@ -1,0 +1,512 @@
+﻿@page "/veiculos"
+@attribute [Modulo(ModulosSistema.Veiculos)]
+@attribute [Microsoft.AspNetCore.Authorization.Authorize]
+@inherits FormularioBase
+@using System.ComponentModel.DataAnnotations
+@using Microsoft.AspNetCore.Components.Forms
+@using Npgsql
+@using SistemaKaneko.Models
+@using SistemaKaneko.Data
+@using SistemaKaneko.Components
+@using SistemaKaneko.Components.LookUps
+@inject VeiculosRepository VeiculosRepo
+@inject EstadosRepository EstadosRepo
+@inject PaisesRepository PaisesRepo
+@inject MarcasRepository MarcasRepo
+@inject ILogger<VeiculosPagina> Logger
+
+@* Aberta pelo "+ Novo" de uma consulta (Embutido): só o formulário, sem a listagem. *@
+@if (!Embutido)
+{
+    <PageTitle>Veículos</PageTitle>
+
+    <div class="page-container">
+        <PageHeader Title="Veículos"
+                    Label="CADASTROS"
+                    Description="Consulta e gerenciamento de veículos">
+            <Action>
+                @if (Pode(ModulosSistema.Veiculos, Acao.Incluir))
+                {
+                    <button type="button" class="btn-primary" @onclick="Novo">
+                        <span>+</span> Novo Veículo
+                    </button>
+                }
+            </Action>
+        </PageHeader>
+
+        <TabelaCadastro Itens="@Filtrados"
+                        @bind-Filtro="filtro"
+                        Placeholder="Pesquisar veículo, placa, ANTT, marca ou estado..."
+                        Carregando="@carregando"
+                        TextoCarregando="Carregando veículos..."
+                        TituloVazio="Nenhum veículo encontrado"
+                        DescricaoVazio="Cadastre um novo veículo ou altere sua pesquisa.">
+            <Cabecalho>
+                <tr>
+                    <th class="text-right">Cód.</th>
+                    <th>Placa</th>
+                    <th>Placa Mercosul</th>
+                    <th>Modelo</th>
+                    <th>Marca</th>
+                    <th>ANTT</th>
+                    <th>UF</th>
+                    <th>Situação</th>
+                    <th class="text-right">Ações</th>
+                </tr>
+            </Cabecalho>
+            <Linha Context="v">
+                @{
+                    var estado = EstadoDe(v);
+                    var marca = MarcaDe(v);
+                }
+                <tr @key="v.IdVeiculo">
+                    <td class="text-right mono">@v.IdVeiculo</td>
+                    <td class="cell-name">@(v.PlacaVeiculo ?? "—")</td>
+                    <td>@(v.PlacaMercoSul ?? "—")</td>
+                    <td>@(v.Modelo ?? "—")</td>
+                    <td>@(marca?.Marca ?? "—")</td>
+                    <td>@(v.CodANTT ?? "—")</td>
+                    <td>@(estado?.Uf ?? "—")</td>
+                    <td><StatusBadge Ativo="@v.Ativo" /></td>
+                    <td>
+                        <ActionButtons OnEdit="@(() => Editar(v))"
+                                       OnDelete="@(() => AbrirConfirmacao(v))"
+                                       PodeEditar="@Pode(ModulosSistema.Veiculos, Acao.Editar)"
+                                       PodeExcluir="@Pode(ModulosSistema.Veiculos, Acao.Deletar)" />
+                    </td>
+                </tr>
+            </Linha>
+            <Rodape>
+                <span>Total de veículos: <strong>@(todos?.Count ?? 0)</strong></span>
+            </Rodape>
+        </TabelaCadastro>
+    </div>
+}
+
+@if (mostrandoForm)
+{
+    <EditForm @ref="editForm" Model="form" OnValidSubmit="SalvarAsync">
+        <DataAnnotationsValidator />
+        <ModalKeys OnEscape="TentarFechar" OnEnter="SalvarAsync" />
+        <ModalShell Title="@(form.IdVeiculo == 0 ? "Novo Veículo" : "Editar Veículo")"
+                    OnRequestClose="TentarFechar">
+            <HeaderContent>
+                <div class="modal-header-status">
+                    <span class="modal-badge @(form.IdVeiculo == 0 ? "badge-new" : "badge-edit")">
+                        @(form.IdVeiculo == 0 ? "INSERIR" : "ALTERAR")
+                    </span>
+                    <label class="modal-header-active">
+                        <InputCheckbox @bind-Value="form.Ativo" />
+                        <span>Ativo</span>
+                    </label>
+                </div>
+            </HeaderContent>
+            <ChildContent>
+                <div class="form-grid veiculo-form-grid" style="--cols: 80px minmax(0, 1fr) minmax(0, 1fr)">
+                    <div class="field">
+                        <label>Código</label>
+                        <InputNumero TValue="int" class="form-input readonly-field" style="text-align: right;" @bind-Value="form.IdVeiculo" readonly />
+                    </div>
+                    <div class="field">
+                        <label>Modelo <span>*</span></label>
+                        <InputUpper class="form-input" @bind-Value="form.Modelo" maxlength="20" />
+                        <ValidationMessage For="@(() => form.Modelo)" />
+                    </div>
+                    <div class="field">
+                        <label>Marca <span>*</span></label>
+                        <LookupField Value="@MarcaSelecionada" OnSearch="AbrirConsultaMarcas" />
+                        <ValidationMessage For="@(() => form.IdMarca)" />
+                    </div>
+                </div>
+                <div class="form-grid veiculo-form-grid" style="--cols: minmax(0, 1fr) minmax(0, 1fr) minmax(0, 1fr)">
+                    <div class="field">
+                        <label>Placa</label>
+                        <InputUpper class="form-input" @bind-Value="form.PlacaVeiculo" maxlength="11" />
+                        <ValidationMessage For="@(() => form.PlacaVeiculo)" />
+                    </div>
+                    <div class="field">
+                        <label>Placa Mercosul</label>
+                        <InputUpper class="form-input" @bind-Value="form.PlacaMercoSul" maxlength="7" />
+                        <ValidationMessage For="@(() => form.PlacaMercoSul)" />
+                    </div>
+                    <div class="field">
+                        <label>ANTT</label>
+                        <InputUpper class="form-input" @bind-Value="form.CodANTT" maxlength="8" />
+                        <ValidationMessage For="@(() => form.CodANTT)" />
+                    </div>
+                </div>
+                <div class="form-grid veiculo-form-grid" style="--cols: minmax(0, 1fr)">
+                    <div class="field">
+                        <label>Estado <span>*</span></label>
+                        <LookupField Value="@EstadoSelecionado" OnSearch="AbrirConsultaEstados" />
+                        <ValidationMessage For="@(() => form.IdEstado)" />
+                    </div>
+                </div>
+            </ChildContent>
+            <FooterContent>
+                <button type="button" class="btn-secondary" @onclick="TentarFechar" disabled="@salvando">Cancelar</button>
+                <button type="submit" class="btn-primary" disabled="@salvando">
+                    @(salvando ? "Salvando..." : form.IdVeiculo == 0 ? "Cadastrar" : "Salvar alterações")
+                </button>
+            </FooterContent>
+        </ModalShell>
+    </EditForm>
+}
+
+@if (consultaEstadosAberta)
+{
+    <EstadoLookup OnSelect="SelecionarEstado"
+                  OnClose="FecharConsultaEstados"
+                  Subtitulo="Selecione o estado do veículo" />
+}
+
+@if (consultaMarcasAberta)
+{
+    <MarcaLookup OnSelect="SelecionarMarca"
+                 OnClose="FecharConsultaMarcas"
+                 Subtitulo="Selecione a marca do veículo" />
+}
+
+<ConfirmarDescarte Visivel="ConfirmandoDescarte" OnContinuar="ContinuarEditando" OnDescartar="DescartarAlteracoes" />
+
+@if (confirmandoExclusao is not null)
+{
+    <ModalKeys OnEscape="FecharConfirmacao" />
+    <ConfirmDialog Title="Excluir veículo?"
+                   Message="@($"Deseja realmente excluir o veículo {confirmandoExclusao.Modelo}? Essa operação não poderá ser desfeita.")"
+                   Icon="!"
+                   CancelText="Cancelar"
+                   ConfirmText="Excluir"
+                   BusyText="Excluindo..."
+                   Danger="true"
+                   Busy="@excluindo"
+                   OnCancel="FecharConfirmacao"
+                   OnConfirm="ExcluirAsync" />
+}
+
+<ToastMessage Message="@MensagemToast"
+              IsError="@(!ToastSucesso)"
+              OnClose="FecharToast" />
+
+@code {
+    private List<Veiculos>? todos;
+    private List<Estados> estados = [];
+    private List<Paises> paises = [];
+    private List<Marcas> marcas = [];
+
+    private FormVeiculo form = new();
+    private EditForm? editForm;
+
+    private string filtro = "";
+
+    private bool carregando = true;
+    private bool mostrandoForm;
+    private bool consultaEstadosAberta;
+    private bool consultaMarcasAberta;
+    private bool salvando;
+    private bool excluindo;
+
+    private Veiculos? confirmandoExclusao;
+
+    private List<Veiculos> Filtrados
+    {
+        get
+        {
+            if (todos is null) return [];
+            var termo = (filtro ?? "").Trim();
+            if (termo.Length == 0) return todos;
+
+            return todos.Where(v =>
+            {
+                var estado = EstadoDe(v);
+                var marca = MarcaDe(v);
+                return $"{v.IdVeiculo} {v.Modelo} {v.PlacaVeiculo} {v.PlacaMercoSul} {v.CodANTT} {marca?.Marca} {estado?.Estado} {estado?.Uf}"
+                    .Contains(termo, StringComparison.OrdinalIgnoreCase);
+            }).ToList();
+        }
+    }
+
+    private Estados? EstadoDe(Veiculos? veiculo) =>
+        veiculo is null ? null : (veiculo.Estado ?? estados.FirstOrDefault(e => e.IdEstado == veiculo.IdEstado));
+
+    private Marcas? MarcaDe(Veiculos? veiculo) =>
+        veiculo is null ? null : (veiculo.Marca ?? marcas.FirstOrDefault(m => m.IdMarca == veiculo.IdMarca));
+
+    private string EstadoSelecionado
+    {
+        get
+        {
+            var estado = estados.FirstOrDefault(e => e.IdEstado == form.IdEstado);
+            return estado is null ? "" : $"{estado.Estado} ({estado.Uf})";
+        }
+    }
+
+    private string MarcaSelecionada =>
+        marcas.FirstOrDefault(m => m.IdMarca == form.IdMarca)?.Marca ?? "";
+
+    protected override async Task OnInitializedAsync()
+    {
+        await CarregarAsync();
+        if (Embutido) Novo();
+    }
+
+    private async Task CarregarAsync()
+    {
+        carregando = true;
+        try
+        {
+            var resultVeiculos = await VeiculosRepo.ListarAsync();
+            todos = resultVeiculos?.ToList() ?? [];
+
+            var resultEstados = await EstadosRepo.ListarAsync();
+            estados = resultEstados?.ToList() ?? [];
+
+            var resultPaises = await PaisesRepo.ListarAsync();
+            paises = resultPaises?.ToList() ?? [];
+
+            var resultMarcas = await MarcasRepo.ListarAsync();
+            marcas = resultMarcas?.ToList() ?? [];
+        }
+        catch (Exception ex)
+        {
+            Logger.LogError(ex, "Falha ao listar veículos");
+            todos ??= [];
+            estados ??= [];
+            paises ??= [];
+            marcas ??= [];
+            MostrarToast("Não foi possível carregar os veículos.", false);
+        }
+        finally
+        {
+            carregando = false;
+        }
+    }
+
+    private void Novo()
+    {
+        if (SemPermissao(ModulosSistema.Veiculos, Acao.Incluir)) return;
+        form = new FormVeiculo();
+        MarcarComoOriginal(ChaveForm());
+        mostrandoForm = true;
+    }
+
+    private void Editar(Veiculos veiculo)
+    {
+        if (SemPermissao(ModulosSistema.Veiculos, Acao.Editar)) return;
+        if (veiculo is null) return;
+
+        form = new FormVeiculo
+        {
+            IdVeiculo = veiculo.IdVeiculo,
+            Modelo = veiculo.Modelo ?? "",
+            IdMarca = veiculo.IdMarca,
+            PlacaVeiculo = veiculo.PlacaVeiculo,
+            PlacaMercoSul = veiculo.PlacaMercoSul,
+            IdEstado = veiculo.IdEstado,
+            CodANTT = veiculo.CodANTT,
+            Ativo = veiculo.Ativo != false
+        };
+
+        MarcarComoOriginal(ChaveForm());
+        mostrandoForm = true;
+    }
+
+    private string ChaveForm() =>
+        $"{form.Modelo}|{form.IdMarca}|{form.PlacaVeiculo}|{form.PlacaMercoSul}|{form.IdEstado}|{form.CodANTT}|{form.Ativo}";
+
+    private void TentarFechar()
+    {
+        if (salvando) return;
+        FecharComConfirmacao(ChaveForm(), FecharModal);
+    }
+
+    private void FecharModal()
+    {
+        mostrandoForm = false;
+        consultaEstadosAberta = false;
+        consultaMarcasAberta = false;
+    }
+
+    private async Task SalvarAsync()
+    {
+        if (SemPermissao(ModulosSistema.Veiculos, form.IdVeiculo == 0 ? Acao.Incluir : Acao.Editar)) return;
+        if (salvando) return;
+        if (editForm?.EditContext is { } contexto && !contexto.Validate()) return;
+
+        if (form.IdMarca is null or <= 0 || !marcas.Any(m => m.IdMarca == form.IdMarca && m.Ativo == true))
+        {
+            MostrarToast("Selecione uma marca ativa.", false);
+            return;
+        }
+
+        if (form.IdEstado is null or <= 0 || !estados.Any(e => e.IdEstado == form.IdEstado && e.Ativo == true))
+        {
+            MostrarToast("Selecione um estado ativo.", false);
+            return;
+        }
+
+        salvando = true;
+        try
+        {
+            var cadastro = form.IdVeiculo == 0;
+            var veiculo = new Veiculos
+            {
+                IdVeiculo = form.IdVeiculo,
+                Modelo = (form.Modelo ?? "").Trim(),
+                IdMarca = form.IdMarca.Value,
+                PlacaVeiculo = Nulo(form.PlacaVeiculo),
+                PlacaMercoSul = Nulo(form.PlacaMercoSul),
+                IdEstado = form.IdEstado.Value,
+                CodANTT = Nulo(form.CodANTT),
+                Ativo = form.Ativo
+            };
+
+            if (cadastro)
+                await VeiculosRepo.InserirAsync(veiculo);
+            else
+                await VeiculosRepo.AtualizarAsync(veiculo);
+
+            FecharModal();
+            if (cadastro && await CadastroConcluidoAsync(veiculo.IdVeiculo)) return;
+            MostrarToast(cadastro
+                ? $"Veículo \"{veiculo.Modelo}\" cadastrado com sucesso!"
+                : $"Veículo \"{veiculo.Modelo}\" atualizado com sucesso!", true);
+            await CarregarAsync();
+        }
+        catch (PostgresException ex) when (ex.SqlState == "23505")
+        {
+            MostrarToast("Já existe um veículo cadastrado com esses dados.", false);
+        }
+        catch (PostgresException ex) when (ex.SqlState == "22001")
+        {
+            MostrarToast("Um dos campos informados excede o limite de caracteres permitido.", false);
+        }
+        catch (PostgresException ex) when (ex.SqlState == "23503")
+        {
+            MostrarToast("A marca ou estado selecionado não existe mais no cadastro.", false);
+        }
+        catch (Exception ex)
+        {
+            Logger.LogError(ex, "Falha ao salvar veículo");
+            MostrarToast("Não foi possível salvar o veículo. Verifique os dados e tente novamente.", false);
+        }
+        finally
+        {
+            salvando = false;
+        }
+    }
+
+    private void AbrirConsultaEstados() => consultaEstadosAberta = true;
+    private void FecharConsultaEstados() => consultaEstadosAberta = false;
+    private void AbrirConsultaMarcas() => consultaMarcasAberta = true;
+    private void FecharConsultaMarcas() => consultaMarcasAberta = false;
+
+    private async Task SelecionarEstado(Estados estado)
+    {
+        if (estado is null) return;
+
+        try
+        {
+            var resultEstados = await EstadosRepo.ListarAsync();
+            estados = resultEstados?.ToList() ?? [];
+
+            var resultPaises = await PaisesRepo.ListarAsync();
+            paises = resultPaises?.ToList() ?? [];
+        }
+        catch (Exception ex)
+        {
+            Logger.LogError(ex, "Falha ao atualizar estados e países");
+            if (!estados.Any(e => e.IdEstado == estado.IdEstado)) estados.Add(estado);
+        }
+
+        form.IdEstado = estado.IdEstado;
+        editForm?.EditContext?.NotifyFieldChanged(new FieldIdentifier(form, nameof(FormVeiculo.IdEstado)));
+        consultaEstadosAberta = false;
+    }
+
+    private async Task SelecionarMarca(Marcas marca)
+    {
+        if (marca is null) return;
+
+        try
+        {
+            var resultMarcas = await MarcasRepo.ListarAsync();
+            marcas = resultMarcas?.ToList() ?? [];
+        }
+        catch (Exception ex)
+        {
+            Logger.LogError(ex, "Falha ao atualizar marcas");
+            if (!marcas.Any(m => m.IdMarca == marca.IdMarca)) marcas.Add(marca);
+        }
+
+        form.IdMarca = marca.IdMarca;
+        editForm?.EditContext?.NotifyFieldChanged(new FieldIdentifier(form, nameof(FormVeiculo.IdMarca)));
+        consultaMarcasAberta = false;
+    }
+
+    private void AbrirConfirmacao(Veiculos veiculo) => confirmandoExclusao = veiculo;
+
+    private void FecharConfirmacao()
+    {
+        if (excluindo) return;
+        confirmandoExclusao = null;
+    }
+
+    private async Task ExcluirAsync()
+    {
+        if (SemPermissao(ModulosSistema.Veiculos, Acao.Deletar)) return;
+        if (confirmandoExclusao is null || excluindo) return;
+        var veiculo = confirmandoExclusao;
+        excluindo = true;
+        try
+        {
+            await VeiculosRepo.ExcluirAsync(veiculo.IdVeiculo);
+            confirmandoExclusao = null;
+            MostrarToast($"Veículo \"{veiculo.Modelo}\" excluído com sucesso!", true);
+            await CarregarAsync();
+        }
+        catch (PostgresException ex) when (ex.SqlState == "23503")
+        {
+            confirmandoExclusao = null;
+            MostrarToast($"O veículo \"{veiculo.Modelo}\" está em uso e não pode ser excluído.", false);
+        }
+        catch (Exception ex)
+        {
+            Logger.LogError(ex, "Falha ao excluir veículo {Id}", veiculo.IdVeiculo);
+            confirmandoExclusao = null;
+            MostrarToast("Não foi possível excluir o veículo. Tente novamente.", false);
+        }
+        finally
+        {
+            excluindo = false;
+        }
+    }
+
+    private class FormVeiculo
+    {
+        public int IdVeiculo { get; set; }
+
+        [Required(ErrorMessage = "Informe o modelo.")]
+        [StringLength(20, ErrorMessage = "O modelo aceita até 20 caracteres.")]
+        public string Modelo { get; set; } = "";
+
+        [Required(ErrorMessage = "Selecione uma marca.")]
+        [Range(1, int.MaxValue, ErrorMessage = "Selecione uma marca.")]
+        public int? IdMarca { get; set; }
+
+        [StringLength(11, ErrorMessage = "A placa aceita até 11 caracteres.")]
+        public string? PlacaVeiculo { get; set; }
+
+        [StringLength(7, ErrorMessage = "A placa Mercosul aceita até 7 caracteres.")]
+        public string? PlacaMercoSul { get; set; }
+
+        [Required(ErrorMessage = "Selecione um estado.")]
+        [Range(1, int.MaxValue, ErrorMessage = "Selecione um estado.")]
+        public int? IdEstado { get; set; }
+
+        [StringLength(8, ErrorMessage = "O código ANTT aceita até 8 caracteres.")]
+        public string? CodANTT { get; set; }
+
+        public bool Ativo { get; set; } = true;
+    }
+}

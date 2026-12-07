@@ -1,0 +1,67 @@
+@typeparam TItem
+
+@* Listagem padrão das telas de cadastro: pesquisa + contador, "carregando", vazio, tabela e rodapé.
+   A tela filtra os itens (Itens = lista já filtrada) e define colunas, linha e rodapé:
+
+   <TabelaCadastro Itens="@Filtrados" @bind-Filtro="filtro" Carregando="@carregando" ...>
+       <Cabecalho><tr><th>Estado</th>...</tr></Cabecalho>
+       <Linha Context="e"><tr @key="e.IdEstado"><td>@e.Estado</td>...</tr></Linha>
+       <Rodape><span>Total: <strong>@todos.Count</strong></span></Rodape>
+   </TabelaCadastro> *@
+
+<div class="table-card">
+    <div class="table-toolbar">
+        <SearchBox Value="@Filtro"
+                   ValueChanged="FiltroChanged"
+                   Placeholder="@Placeholder" />
+        <span class="result-count">@Itens.Count registro(s)</span>
+    </div>
+
+    @if (Carregando)
+    {
+        <div class="loading">@TextoCarregando</div>
+    }
+    else if (Itens.Count == 0)
+    {
+        <EmptyState Title="@TituloVazio"
+                    Description="@DescricaoVazio" />
+    }
+    else
+    {
+        <div class="table-scroll">
+            <table class="data-table">
+                <thead>
+                    @Cabecalho
+                </thead>
+                <tbody>
+                    @foreach (var item in Itens)
+                    {
+                        @Linha(item)
+                    }
+                </tbody>
+            </table>
+        </div>
+    }
+
+    <div class="table-footer">
+        @Rodape
+    </div>
+</div>
+
+@code {
+    // Itens já filtrados pela tela.
+    [Parameter, EditorRequired] public IReadOnlyList<TItem> Itens { get; set; } = [];
+
+    [Parameter] public string Filtro { get; set; } = "";
+    [Parameter] public EventCallback<string> FiltroChanged { get; set; }
+    [Parameter] public string Placeholder { get; set; } = "Pesquisar...";
+
+    [Parameter] public bool Carregando { get; set; }
+    [Parameter] public string TextoCarregando { get; set; } = "Carregando...";
+    [Parameter] public string TituloVazio { get; set; } = "Nenhum registro encontrado";
+    [Parameter] public string? DescricaoVazio { get; set; }
+
+    [Parameter, EditorRequired] public RenderFragment Cabecalho { get; set; } = default!;
+    [Parameter, EditorRequired] public RenderFragment<TItem> Linha { get; set; } = default!;
+    [Parameter] public RenderFragment? Rodape { get; set; }
+}
