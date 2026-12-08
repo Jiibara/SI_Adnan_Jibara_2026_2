@@ -173,6 +173,60 @@ public static class Cenario
         };
     }
 
+    // Serviço novo (com categoria própria). Nomes curtos: servico é varchar(20), categoria varchar(10).
+    public static async Task<int> CriarServicoAsync(NpgsqlDataSource db, decimal valor = 0)
+    {
+        await using var cmd = db.CreateCommand("""
+            WITH categoria AS (
+                INSERT INTO categorias_servicos (categoria_servico, ativo) VALUES ('CS' || @sufixo, TRUE)
+                RETURNING id_categoria_servico
+            )
+            INSERT INTO servicos (servico, id_categoria_servico, ativo, valor)
+            SELECT 'SERV ' || @sufixo, id_categoria_servico, TRUE, @valor FROM categoria
+            RETURNING id_servico
+            """);
+        cmd.Parameters.AddWithValue("@sufixo", Sufixo());
+        cmd.Parameters.AddWithValue("@valor", valor);
+        return Convert.ToInt32(await cmd.ExecuteScalarAsync());
+    }
+
+    // Situação de OS. O efeito vem do nome (OrdemServicoRepository.SituacaoFechada): "FECHADA", "CANCELADA",
+    // "ENTREGUE" fecham a OS; "ABERTA", "ANDAMENTO" não. situacao_os é varchar(20).
+    public static async Task<int> CriarSituacaoOsAsync(NpgsqlDataSource db, string nome)
+    {
+        await using var cmd = db.CreateCommand(
+            "INSERT INTO situacoes_os (situacao_os, ativo) VALUES (@nome, TRUE) RETURNING id_situacao_os");
+        cmd.Parameters.AddWithValue("@nome", nome + " " + Sufixo());
+        return Convert.ToInt32(await cmd.ExecuteScalarAsync());
+    }
+
+    // Cliente, atendente (funcionário com função e cidade) e aparelho para abrir uma OS.
+    public static async Task<(int IdCliente, int IdFuncionario, int IdAparelho)> CriarDadosOsAsync(NpgsqlDataSource db)
+    {
+        var idCliente = await CriarClienteAsync(db);
+        var idCidade = await CriarCidadeAsync(db);
+
+        await using var cmd = db.CreateCommand("""
+            WITH funcao AS (
+                INSERT INTO funcoes_funcionarios (funcao_funcionario, salario_base, ativo)
+                VALUES ('FUNCAO ' || @sufixo, 0, TRUE) RETURNING id_funcao_funcionario
+            ), funcionario AS (
+                INSERT INTO funcionarios (funcionario, apelido, data_admissao, salario, id_cidade, id_funcao_funcionario, ativo)
+                SELECT 'FUNC ' || @sufixo, 'FUNC ' || @sufixo, CURRENT_DATE, 0, @cidade, id_funcao_funcionario, TRUE FROM funcao
+                RETURNING id_funcionario
+            ), aparelho AS (
+                INSERT INTO aparelhos (aparelho, ativo) VALUES ('AP ' || @sufixo, TRUE) RETURNING id_aparelho
+            )
+            SELECT funcionario.id_funcionario, aparelho.id_aparelho FROM funcionario, aparelho
+            """);
+        cmd.Parameters.AddWithValue("@sufixo", Sufixo());
+        cmd.Parameters.AddWithValue("@cidade", idCidade);
+
+        await using var rd = await cmd.ExecuteReaderAsync();
+        await rd.ReadAsync();
+        return (idCliente, rd.GetInt32(0), rd.GetInt32(1));
+    }
+
     public static async Task<(decimal Saldo, decimal CustoMedio)> EstoqueAsync(NpgsqlDataSource db, int idProduto)
     {
         await using var cmd = db.CreateCommand("SELECT saldo, custo_medio FROM produtos WHERE id_produto = @id");
