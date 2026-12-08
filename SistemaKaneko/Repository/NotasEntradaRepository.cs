@@ -125,6 +125,8 @@ public class NotaEntradaRepository(NpgsqlDataSource db, Banco banco)
 
         await banco.TransacaoAsync(async (con, tx) =>
         {
+            await ValidarPedidoAsync(con, tx, n);
+
             await using (var cmd = new NpgsqlCommand("""
                 INSERT INTO notas_entrada
                     (numero, serie, modelo, id_fornecedor, data_emissao, data_chegada, tipo_frete,
@@ -149,6 +151,26 @@ public class NotaEntradaRepository(NpgsqlDataSource db, Banco banco)
         return n;
     }
 
+    // O pedido de compra importado precisa existir e ser do mesmo fornecedor da nota (RN206).
+    private static async Task ValidarPedidoAsync(NpgsqlConnection con, NpgsqlTransaction tx, NotasEntradas n)
+    {
+        if (n.NumeroCompra <= 0)
+            return;
+
+        await using var cmd = new NpgsqlCommand(
+            "SELECT id_fornecedor FROM compras WHERE numero_compra = @numeroCompra", con, tx);
+        cmd.Parameters.AddWithValue("@numeroCompra", n.NumeroCompra);
+
+        var fornecedor = await cmd.ExecuteScalarAsync();
+
+        if (fornecedor is null or DBNull)
+            throw new InvalidOperationException("Pedido de compra não encontrado.");
+
+        if (Convert.ToInt32(fornecedor) != n.IdFornecedor)
+            throw new InvalidOperationException(
+                "O pedido selecionado pertence a outro fornecedor. Selecione um pedido do fornecedor atual.");
+    }
+
     public async Task AtualizarAsync(NotasEntradas n)
     {
         n.Situacao = SituacaoPendente;
@@ -160,6 +182,8 @@ public class NotaEntradaRepository(NpgsqlDataSource db, Banco banco)
             if (!situacao.Equals(SituacaoPendente, StringComparison.OrdinalIgnoreCase))
                 throw new InvalidOperationException(
                     $"A nota está com situação {situacao} e não pode mais ser editada.");
+
+            await ValidarPedidoAsync(con, tx, n);
 
             await using (var cmd = new NpgsqlCommand("""
                 UPDATE notas_entrada
