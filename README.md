@@ -34,9 +34,20 @@ BCrypt · xUnit.
 
 ```
 ├── SistemaKaneko/                  Aplicação (Blazor Server)
-│   ├── Components/                 Telas (Pages), componentes compartilhados, consultas (LookUps), layout
-│   ├── Data/ e Repository/         Acesso a dados (Npgsql), transação com auditoria (Banco.cs)
-│   ├── Models/                     Classes de domínio
+│   ├── Modulos/                    Um por módulo: modelos, repositórios (Npgsql), telas e consultas
+│   │   ├── Localizacao/            Países, estados, cidades
+│   │   ├── Parceiros/              Clientes, fornecedores, transportadores, veículos, contatos
+│   │   ├── Funcionarios/           Funcionários e funções
+│   │   ├── Produtos/               Produtos, marcas, modelos, categorias e movimentos de estoque
+│   │   ├── Servicos/               Serviços, procedimentos, categorias
+│   │   ├── OrdemServico/           OS (abertura, técnica), aparelhos, defeitos, situações
+│   │   ├── Compras/                Pedidos de compra
+│   │   ├── Fiscal/                 Notas de entrada, saída e serviço
+│   │   ├── Financeiro/             Condições e formas de pagamento, contas a pagar e a receber
+│   │   ├── Usuarios/               Usuários, permissões, recuperação de senha
+│   │   └── Painel/                 Tela inicial
+│   ├── Components/                 Componentes compartilhados, layout, login e base das consultas
+│   ├── Data/                       Transação com auditoria (Banco.cs)
 │   ├── Seguranca/                  Catálogo de módulos, perfis, permissões e autorização por tela
 │   ├── Utils/                      CPF/CNPJ, formatação, textos
 │   ├── wwwroot/                    CSS (tema em css/cadastros.css) e JavaScript

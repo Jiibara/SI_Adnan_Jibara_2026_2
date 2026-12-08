@@ -1,0 +1,813 @@
+﻿@namespace SistemaKaneko.Telas
+@page "/condicoespagamento"
+@attribute [Modulo(ModulosSistema.CondicoesPagamento)]
+@attribute [Microsoft.AspNetCore.Authorization.Authorize]
+@inherits FormularioBase
+@using System.ComponentModel.DataAnnotations
+@using System.Globalization
+@using Microsoft.AspNetCore.Components.Forms
+@using Npgsql
+@using SistemaKaneko.Models
+@using SistemaKaneko.Data
+@using SistemaKaneko.Components
+@using SistemaKaneko.Components.LookUps
+@inject CondicoesPagamentoRepository CondicoesRepo
+@inject FormasPagamentoRepository FormasRepo
+@inject ILogger<CondicoesPagamentoPagina> Logger
+
+@* Aberta pelo "+ Novo" de uma consulta (Embutido): só o formulário, sem a listagem. *@
+@if (!Embutido)
+{
+    <PageTitle>Condições de Pagamento</PageTitle>
+
+    <div class="page-container">
+        <PageHeader Title="Condições de Pagamento"
+                    Label="CADASTROS"
+                    Description="Consulta e gerenciamento das condições de pagamento">
+            <Action>
+                @if (Pode(ModulosSistema.CondicoesPagamento, Acao.Incluir))
+                {
+                    <button type="button" class="btn-primary" @onclick="Novo">
+                        <span>+</span> Nova Condição
+                    </button>
+                }
+            </Action>
+        </PageHeader>
+
+        <TabelaCadastro Itens="@Filtrados"
+                        @bind-Filtro="filtro"
+                        Placeholder="Pesquisar condição de pagamento..."
+                        Carregando="@carregando"
+                        TextoCarregando="Carregando condições de pagamento..."
+                        TituloVazio="Nenhuma condição encontrada"
+                        DescricaoVazio="Cadastre uma nova condição ou altere sua pesquisa.">
+            <Cabecalho>
+                <tr>
+                    <th class="text-right">Cód.</th>
+                    <th>Condição de Pagamento</th>
+                    <th class="text-right">Parcelas</th>
+                    <th class="text-right">Juros (%)</th>
+                    <th class="text-right">Multa (%)</th>
+                    <th class="text-right">Desconto (%)</th>
+                    <th>Situação</th>
+                    <th class="text-right">Ações</th>
+                </tr>
+            </Cabecalho>
+            <Linha Context="c">
+                <tr @key="c.IdCondicaoPagamento">
+                    <td class="text-right mono">@c.IdCondicaoPagamento</td>
+                    <td class="cell-name">@(c.CondicaoPagamento ?? "—")</td>
+                    <td class="text-right">@c.NumeroParcela</td>
+                    <td class="text-right">@c.PercentualJuro.ToString("N2")</td>
+                    <td class="text-right">@c.PercentualMulta.ToString("N2")</td>
+                    <td class="text-right">@c.PercentualDesconto.ToString("N2")</td>
+                    <td><StatusBadge Ativo="@c.Ativo" /></td>
+                    <td>
+                        <ActionButtons OnEdit="@(() => Editar(c))"
+                                       OnDelete="@(() => AbrirConfirmacao(c))"
+                                       PodeEditar="@Pode(ModulosSistema.CondicoesPagamento, Acao.Editar)"
+                                       PodeExcluir="@Pode(ModulosSistema.CondicoesPagamento, Acao.Deletar)" />
+                    </td>
+                </tr>
+            </Linha>
+            <Rodape>
+                <span>
+                    Total de condições:
+                    <strong>@(todos?.Count ?? 0)</strong>
+                </span>
+            </Rodape>
+        </TabelaCadastro>
+    </div>
+}
+
+@* ===== 1. Formulário de condição de pagamento ===== *@
+@if (mostrandoForm)
+{
+    <EditForm @key="form"
+              @ref="editForm"
+              Model="form"
+              OnValidSubmit="SalvarAsync">
+        <DataAnnotationsValidator />
+        <ModalKeys OnEscape="TentarFechar" OnEnter="SalvarAsync" />
+
+        <ModalShell Title="@(form.IdCondicaoPagamento == 0
+                                ? "Nova Condição de Pagamento"
+                                : "Editar Condição de Pagamento")"
+                    ModalClass="modal-wide"
+                    OnRequestClose="TentarFechar">
+            <HeaderContent>
+                <div class="modal-header-status">
+                    <span class="modal-badge @(form.IdCondicaoPagamento == 0 ? "badge-new" : "badge-edit")">
+                        @(form.IdCondicaoPagamento == 0 ? "INSERIR" : "ALTERAR")
+                    </span>
+                    <label class="modal-header-active">
+                        <InputCheckbox @bind-Value="form.Ativo" />
+                        <span>Ativo</span>
+                    </label>
+                </div>
+            </HeaderContent>
+
+            <ChildContent>
+                <div class="form-grid" style="--cols:  80px minmax(240px, 2fr) 130px 130px 130px 130px">
+                    <div class="field">
+                        <label>Código</label>
+                        <InputNumero TValue="int" class="form-input readonly-field" style="text-align: right;" @bind-Value="form.IdCondicaoPagamento" readonly />
+                    </div>
+                    <div class="field">
+                        <label>Condição de Pagamento <span>*</span></label>
+                        <InputUpper class="form-input"
+                                    @bind-Value="form.CondicaoPagamento"
+                                    MaxLength="35" />
+                        <ValidationMessage For="@(() => form.CondicaoPagamento)" />
+                    </div>
+
+                    <div class="field">
+                        <label>Nº de Parcelas <span>*</span></label>
+                        <InputNumero @key="versaoQuantidade"
+                                     TValue="int"
+                                     class="form-input"
+                                     Value="@form.NumeroParcela"
+                                     ValueChanged="@((int valor) => AlterarNumeroParcelas(valor))"
+                                     ValueExpression="@(() => form.NumeroParcela)"
+                                     min="1"
+                                     max="60" />
+                        <ValidationMessage For="@(() => form.NumeroParcela)" />
+                    </div>
+
+                    <div class="field">
+                        <label>Juros (%)</label>
+                        <InputNumero class="form-input"
+                                     @bind-Value="form.PercentualJuro"
+                                     min="0"
+                                     max="100"
+                                     step="0.01" />
+                        <ValidationMessage For="@(() => form.PercentualJuro)" />
+                    </div>
+
+                    <div class="field">
+                        <label>Multa (%)</label>
+                        <InputNumero class="form-input"
+                                     @bind-Value="form.PercentualMulta"
+                                     min="0"
+                                     max="100"
+                                     step="0.01" />
+                        <ValidationMessage For="@(() => form.PercentualMulta)" />
+                    </div>
+
+                    <div class="field">
+                        <label>Desconto (%)</label>
+                        <InputNumero class="form-input"
+                                     @bind-Value="form.PercentualDesconto"
+                                     min="0"
+                                     max="100"
+                                     step="0.01" />
+                        <ValidationMessage For="@(() => form.PercentualDesconto)" />
+                    </div>
+                </div>
+
+                @* ===== Parcelas ===== *@
+                @{
+                    var erros = ErrosParcelas;
+                }
+                <div class="payment-installments">
+                    <div class="payment-installments-header">
+                        <span class="installments-title">Parcelas</span>
+
+                        @if (erros.Count > 0)
+                        {
+                            <div class="installments-errors">
+                                @foreach (var erro in erros)
+                                {
+                                    <span class="installments-error">⚠ @erro</span>
+                                }
+                            </div>
+                        }
+                    </div>
+
+                    <div class="table-scroll">
+                        <table class="data-table installments-table">
+                            <thead>
+                                <tr>
+                                    <th>Parcela</th>
+                                    <th>Percentual (%)</th>
+                                    <th>Dias</th>
+                                    <th>Forma de Pagamento</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                @foreach (var p in parcelas.OrderBy(x => x.NumeroParcela))
+                                {
+                                    <tr @key="p.NumeroParcela">
+                                        <td class="mono">@p.NumeroParcela</td>
+                                        <td>
+                                            <input type="number"
+                                                   class="form-input input-number @(PercentualInvalido(p) ? "input-invalid" : "")"
+                                                   min="0"
+                                                   max="100"
+                                                   step="0.01"
+                                                   value="@p.Percentual.ToString(CultureInfo.InvariantCulture)"
+                                                   @oninput="e => AoDigitarPercentual(p, e)" />
+                                        </td>
+                                        <td>
+                                            <input type="number"
+                                                   class="form-input input-number @(DiasInvalido(p) ? "input-invalid" : "")"
+                                                   min="0"
+                                                   step="1"
+                                                   value="@p.Dias"
+                                                   @oninput="e => AoDigitarDias(p, e)" />
+                                        </td>
+                                        <td>
+                                            <div class="country-select">
+                                                <input class="form-input @(FormaInvalida(p) ? "input-invalid" : "")"
+                                                       value="@NomeForma(p.IdFormaPagamento)"
+                                                       placeholder=""
+                                                       readonly />
+                                                <button type="button"
+                                                        class="btn-search-country"
+                                                        @onclick="() => AbrirConsultaFormas(p)">
+                                                    Pesquisar
+                                                </button>
+                                            </div>
+                                        </td>
+                                    </tr>
+                                }
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
+            </ChildContent>
+
+            <FooterContent>
+                <button type="button"
+                        class="btn-secondary"
+                        @onclick="TentarFechar"
+                        disabled="@salvando">
+                    Cancelar
+                </button>
+
+                <button type="submit"
+                        class="btn-primary"
+                        disabled="@salvando">
+                    @(salvando
+                        ? "Salvando..."
+                        : form.IdCondicaoPagamento == 0
+                        ? "Cadastrar"
+                        : "Salvar alterações")
+                </button>
+            </FooterContent>
+        </ModalShell>
+    </EditForm>
+}
+
+@* ===== 2. Consulta de formas de pagamento ===== *@
+@if (consultaFormasAberta)
+{
+    <FormaPagamentoLookup OnSelect="SelecionarForma"
+                          OnClose="FecharConsultaFormas"
+                          Subtitulo="@($"Selecione a forma de pagamento da {parcelaSelecionandoForma?.NumeroParcela}ª parcela")" />
+}
+
+@* ===== Confirmações ===== *@
+<ConfirmarDescarte Visivel="ConfirmandoDescarte" OnContinuar="ContinuarEditando" OnDescartar="DescartarAlteracoes" />
+
+@if (confirmandoExclusao is not null)
+{
+    <ModalKeys OnEscape="FecharConfirmacao" />
+    <ConfirmDialog Title="Excluir condição de pagamento?"
+                   Message="@($"Deseja realmente excluir a condição \"{confirmandoExclusao.CondicaoPagamento}\"? Essa operação não poderá ser desfeita.")"
+                   Icon="!"
+                   CancelText="Cancelar"
+                   ConfirmText="Excluir"
+                   BusyText="Excluindo..."
+                   Danger="true"
+                   Busy="@excluindo"
+                   OnCancel="FecharConfirmacao"
+                   OnConfirm="ExcluirAsync" />
+}
+
+<ToastMessage Message="@MensagemToast"
+              IsError="@(!ToastSucesso)"
+              OnClose="FecharToast" />
+
+@code {
+    private const int MaxParcelas = 60;
+    private const int IntervaloPadraoDias = 30;
+
+    private List<CondicaoPagamentos>? todos;
+    private List<FormasPagamento> formasPagamento = [];
+
+    private FormCondicao form = new();
+    private EditForm? editForm;
+    private List<Parcelas> parcelas = [];
+    private Parcelas? parcelaSelecionandoForma;
+
+    private string filtro = "";
+
+    private int versaoQuantidade;
+
+    private bool carregando = true;
+    private bool mostrandoForm;
+    private bool consultaFormasAberta;
+    private bool salvando;
+    private bool excluindo;
+
+    private bool validarForma;
+
+    private CondicaoPagamentos? confirmandoExclusao;
+
+    // ===== Listas e textos derivados =====
+
+    private decimal PercentualTotal =>
+        Math.Round(parcelas.Sum(p => p.Percentual), 2);
+
+    private List<CondicaoPagamentos> Filtrados
+    {
+        get
+        {
+            if (todos is null) return [];
+
+            var f = (filtro ?? "").Trim();
+
+            if (f.Length == 0)
+                return todos;
+
+            return todos
+                .Where(c =>
+                    $"{c.IdCondicaoPagamento} {c.CondicaoPagamento} {c.NumeroParcela}"
+                        .Contains(f, StringComparison.OrdinalIgnoreCase))
+                .ToList();
+        }
+    }
+
+    private string NomeForma(int idForma) =>
+        formasPagamento.FirstOrDefault(f => f.IdFormaPagamento == idForma)?.FormaPagamento ?? "";
+
+    // ===== Validação das parcelas =====
+
+    private Parcelas? Anterior(Parcelas p) =>
+        parcelas.FirstOrDefault(x => x.NumeroParcela == p.NumeroParcela - 1);
+
+    private bool DiasNegativo(Parcelas p) => p.Dias < 0;
+
+    private bool DiasForaDeOrdem(Parcelas p)
+    {
+        var anterior = Anterior(p);
+        return anterior is not null && p.Dias < anterior.Dias;
+    }
+
+    private bool DiasInvalido(Parcelas p) => DiasNegativo(p) || DiasForaDeOrdem(p);
+
+    private bool PercentualInvalido(Parcelas p) =>
+        p.Percentual <= 0 ||
+        p.Percentual > 100 ||
+        decimal.Round(p.Percentual, 2) != p.Percentual;
+
+    private bool FormaInvalida(Parcelas p) =>
+        validarForma &&
+        !formasPagamento.Any(f => f.IdFormaPagamento == p.IdFormaPagamento && f.Ativo == true);
+
+    private List<string> ErrosParcelas
+    {
+        get
+        {
+            var erros = new List<string>();
+
+            if (parcelas.Any(DiasNegativo))
+                erros.Add("Dias não podem ser negativos");
+
+            if (parcelas.Any(DiasForaDeOrdem))
+                erros.Add("Dias fora de ordem crescente");
+
+            if (parcelas.Any(PercentualInvalido))
+                erros.Add("Percentual inválido (de 0,01 a 100, com até 2 casas)");
+
+            if (PercentualTotal != 100m)
+                erros.Add($"Total: {PercentualTotal:N2}% (deve ser 100%)");
+
+            if (parcelas.Any(FormaInvalida))
+                erros.Add("Selecione uma forma de pagamento ativa em todas as parcelas");
+
+            return erros;
+        }
+    }
+
+    private bool ValidarParcelas()
+    {
+        validarForma = true;
+
+        if (parcelas.Count == 0 || parcelas.Count != form.NumeroParcela)
+            return false;
+
+        return ErrosParcelas.Count == 0;
+    }
+
+    // ===== Carga =====
+
+    protected override async Task OnInitializedAsync()
+    {
+        await CarregarAsync();
+        if (Embutido) Novo();
+    }
+
+    private async Task CarregarAsync()
+    {
+        carregando = true;
+
+        try
+        {
+            var resultCondicoes = await CondicoesRepo.ListarAsync();
+            todos = resultCondicoes?.ToList() ?? [];
+
+            var resultFormas = await FormasRepo.ListarAsync();
+            formasPagamento = resultFormas?.ToList() ?? [];
+        }
+        catch (Exception ex)
+        {
+            Logger.LogError(ex, "Falha ao carregar condições de pagamento");
+            todos ??= [];
+            formasPagamento ??= [];
+            MostrarToast("Não foi possível carregar as condições de pagamento.", false);
+        }
+        finally
+        {
+            carregando = false;
+        }
+    }
+
+    // ===== Formulário =====
+
+    private void Novo()
+    {
+        if (SemPermissao(ModulosSistema.CondicoesPagamento, Acao.Incluir)) return;
+        form = new FormCondicao
+        {
+            NumeroParcela = 1,
+            Ativo = true
+        };
+
+        CriarParcelas(1);
+
+        validarForma = false;
+        MarcarComoOriginal(ChaveForm());
+        mostrandoForm = true;
+    }
+
+    private async Task Editar(CondicaoPagamentos c)
+    {
+        if (SemPermissao(ModulosSistema.CondicoesPagamento, Acao.Editar)) return;
+        if (c is null) return;
+
+        try
+        {
+            var completo = await CondicoesRepo.ObterAsync(c.IdCondicaoPagamento);
+
+            if (completo is null)
+            {
+                MostrarToast("Não foi possível localizar a condição selecionada.", false);
+                return;
+            }
+
+            form = new FormCondicao
+            {
+                IdCondicaoPagamento = completo.IdCondicaoPagamento,
+                CondicaoPagamento = completo.CondicaoPagamento ?? "",
+                NumeroParcela = completo.NumeroParcela,
+                PercentualJuro = completo.PercentualJuro,
+                PercentualMulta = completo.PercentualMulta,
+                PercentualDesconto = completo.PercentualDesconto,
+                Ativo = completo.Ativo != false
+            };
+
+            parcelas = (completo.Parcelas ?? [])
+                .OrderBy(p => p.NumeroParcela)
+                .Select(p => new Parcelas
+                {
+                    IdCondicaoPagamento = p.IdCondicaoPagamento,
+                    NumeroParcela = p.NumeroParcela,
+                    Percentual = p.Percentual,
+                    Dias = p.Dias,
+                    IdFormaPagamento = p.IdFormaPagamento
+                })
+                .ToList();
+
+            // Condições antigas podem ter o número de parcelas configurado,
+            // mas ainda não possuir registros na tabela parcelas.
+            // Nesse caso, recria a quantidade configurada para permitir corrigir o cadastro.
+            if (parcelas.Count == 0)
+            {
+                CriarParcelas(Math.Clamp(completo.NumeroParcela, 1, MaxParcelas));
+                MostrarToast("Esta condição não tinha parcelas gravadas. Confira os percentuais e selecione a forma de pagamento de cada parcela antes de salvar.", false);
+            }
+            else
+            {
+                form.NumeroParcela = parcelas.Count;
+            }
+            validarForma = false;
+            MarcarComoOriginal(ChaveForm());
+            mostrandoForm = true;
+        }
+        catch (Exception ex)
+        {
+            Logger.LogError(ex, "Falha ao consultar condição {Id}", c.IdCondicaoPagamento);
+            MostrarToast("Não foi possível carregar a condição para edição.", false);
+        }
+    }
+
+    private void CriarParcelas(int quantidade)
+    {
+        parcelas = [];
+
+        for (var i = 1; i <= quantidade; i++)
+        {
+            parcelas.Add(new Parcelas
+            {
+                NumeroParcela = i,
+                Percentual = 0m,
+                Dias = i * IntervaloPadraoDias,
+                IdFormaPagamento = 0
+            });
+        }
+
+        DistribuirPercentuais();
+    }
+
+    private void AlterarNumeroParcelas(int digitado)
+    {
+        var quantidade = Math.Clamp(digitado, 1, MaxParcelas);
+
+        if (quantidade != digitado) versaoQuantidade++;
+
+        form.NumeroParcela = quantidade;
+
+        var existentes = parcelas.ToDictionary(p => p.NumeroParcela);
+        var novas = new List<Parcelas>();
+
+        for (var i = 1; i <= quantidade; i++)
+        {
+            if (existentes.TryGetValue(i, out var existente))
+            {
+                novas.Add(existente);
+                continue;
+            }
+
+            var diasAnterior = novas.Count > 0 ? novas[^1].Dias : 0;
+
+            novas.Add(new Parcelas
+            {
+                NumeroParcela = i,
+                Percentual = 0m,
+                Dias = diasAnterior + IntervaloPadraoDias,
+                IdFormaPagamento = 0
+            });
+        }
+
+        parcelas = novas;
+        DistribuirPercentuais();
+    }
+
+    private void DistribuirPercentuais()
+    {
+        if (parcelas.Count == 0)
+            return;
+
+        var basePercentual = Math.Floor(10000m / parcelas.Count) / 100m;
+        var acumulado = 0m;
+
+        for (var i = 0; i < parcelas.Count; i++)
+        {
+            if (i == parcelas.Count - 1)
+            {
+                parcelas[i].Percentual = 100m - acumulado;
+            }
+            else
+            {
+                parcelas[i].Percentual = basePercentual;
+                acumulado += basePercentual;
+            }
+        }
+    }
+
+    private void AoDigitarPercentual(Parcelas p, ChangeEventArgs e)
+    {
+        if (decimal.TryParse(e.Value?.ToString(), NumberStyles.Number, CultureInfo.InvariantCulture, out var valor))
+            p.Percentual = valor;
+    }
+
+    private void AoDigitarDias(Parcelas p, ChangeEventArgs e)
+    {
+        if (int.TryParse(e.Value?.ToString(), NumberStyles.Integer, CultureInfo.InvariantCulture, out var dias))
+            p.Dias = dias;
+    }
+
+    private string ChaveForm() =>
+        $"{form.IdCondicaoPagamento}|{form.CondicaoPagamento}|{form.NumeroParcela}|" +
+        $"{form.PercentualJuro}|{form.PercentualMulta}|{form.PercentualDesconto}|" +
+        $"{form.Ativo}|" +
+        string.Join(";", parcelas.OrderBy(p => p.NumeroParcela)
+            .Select(p => $"{p.NumeroParcela}:{p.Percentual}:{p.Dias}:{p.IdFormaPagamento}"));
+
+    private void TentarFechar()
+    {
+        if (salvando)
+            return;
+
+        FecharComConfirmacao(ChaveForm(), FecharModal);
+    }
+
+    private void FecharModal()
+    {
+        mostrandoForm = false;
+        ContinuarEditando();
+        consultaFormasAberta = false;
+        parcelaSelecionandoForma = null;
+        validarForma = false;
+    }
+
+    private async Task SalvarAsync()
+    {
+        if (SemPermissao(ModulosSistema.CondicoesPagamento, form.IdCondicaoPagamento == 0 ? Acao.Incluir : Acao.Editar)) return;
+        if (salvando)
+            return;
+
+        if (editForm?.EditContext is { } contexto && !contexto.Validate())
+            return;
+
+        if (!ValidarParcelas())
+        {
+            MostrarToast("Corrija os erros das parcelas antes de salvar.", false);
+            return;
+        }
+
+        var nome = (form.CondicaoPagamento ?? "").Trim();
+
+        if (todos?.Any(x => x.IdCondicaoPagamento != form.IdCondicaoPagamento &&
+                string.Equals(x.CondicaoPagamento?.Trim(), nome, StringComparison.OrdinalIgnoreCase)) == true)
+        {
+            MostrarToast("Já existe uma condição de pagamento com esse nome.", false);
+            return;
+        }
+
+        salvando = true;
+
+        try
+        {
+            var cadastro = form.IdCondicaoPagamento == 0;
+
+            var condicao = new CondicaoPagamentos
+            {
+                IdCondicaoPagamento = form.IdCondicaoPagamento,
+                CondicaoPagamento = nome,
+                NumeroParcela = parcelas.Count,
+                PercentualJuro = form.PercentualJuro,
+                PercentualMulta = form.PercentualMulta,
+                PercentualDesconto = form.PercentualDesconto,
+                Ativo = form.Ativo,
+                Parcelas = parcelas
+                            .OrderBy(p => p.NumeroParcela)
+                            .Select(p => new Parcelas
+                            {
+                                IdCondicaoPagamento = form.IdCondicaoPagamento,
+                                NumeroParcela = p.NumeroParcela,
+                                Percentual = p.Percentual,
+                                Dias = p.Dias,
+                                IdFormaPagamento = p.IdFormaPagamento
+                            })
+                            .ToList()
+            };
+
+            if (cadastro)
+                await CondicoesRepo.InserirAsync(condicao);
+            else
+                await CondicoesRepo.AtualizarAsync(condicao);
+
+            FecharModal();
+            if (cadastro && await CadastroConcluidoAsync(condicao.IdCondicaoPagamento)) return;
+
+            MostrarToast(
+                cadastro
+                    ? $"Condição \"{condicao.CondicaoPagamento}\" cadastrada com sucesso!"
+                    : $"Condição \"{condicao.CondicaoPagamento}\" atualizada com sucesso!",
+                true);
+
+            await CarregarAsync();
+        }
+        catch (InvalidOperationException ex)
+        {
+            MostrarToast(ex.Message, false);
+        }
+        catch (PostgresException ex) when (ErroBanco.Mensagem(ex,
+                duplicado: "Já existe uma condição de pagamento cadastrada com esses dados.",
+                tamanho: "A condição de pagamento informada excede o limite de caracteres permitido.",
+                referencia: "Uma das formas de pagamento selecionadas não existe mais. Revise as parcelas.") is { } mensagemErro)
+        {
+            MostrarToast(mensagemErro, false);
+        }
+        catch (Exception ex)
+        {
+            Logger.LogError(ex, "Falha ao salvar condição de pagamento");
+            MostrarToast("Não foi possível salvar a condição. Verifique os dados e tente novamente.", false);
+        }
+        finally
+        {
+            salvando = false;
+        }
+    }
+
+    // ===== 2. Consulta de formas de pagamento =====
+
+    private void AbrirConsultaFormas(Parcelas parcela)
+    {
+        parcelaSelecionandoForma = parcela;
+        consultaFormasAberta = true;
+    }
+
+    private void FecharConsultaFormas()
+    {
+        consultaFormasAberta = false;
+        parcelaSelecionandoForma = null;
+    }
+
+    private void SelecionarForma(FormasPagamento forma)
+    {
+        if (forma is null) return;
+
+        if (!formasPagamento.Any(f => f.IdFormaPagamento == forma.IdFormaPagamento))
+            formasPagamento.Add(forma);
+
+        if (parcelaSelecionandoForma is not null)
+            parcelaSelecionandoForma.IdFormaPagamento = forma.IdFormaPagamento;
+
+        FecharConsultaFormas();
+    }
+
+    // ===== Exclusão =====
+
+    private void AbrirConfirmacao(CondicaoPagamentos c) =>
+        confirmandoExclusao = c;
+
+    private void FecharConfirmacao()
+    {
+        if (excluindo)
+            return;
+
+        confirmandoExclusao = null;
+    }
+
+    private async Task ExcluirAsync()
+    {
+        if (SemPermissao(ModulosSistema.CondicoesPagamento, Acao.Deletar)) return;
+        if (confirmandoExclusao is null || excluindo)
+            return;
+
+        var c = confirmandoExclusao;
+        excluindo = true;
+
+        try
+        {
+            await CondicoesRepo.ExcluirAsync(c.IdCondicaoPagamento);
+
+            confirmandoExclusao = null;
+            MostrarToast($"Condição \"{c.CondicaoPagamento}\" excluída com sucesso!", true);
+
+            await CarregarAsync();
+        }
+        catch (PostgresException ex) when (ErroBanco.Mensagem(ex, referencia: "Esta condição está sendo utilizada e não pode ser excluída.") is { } mensagemErro)
+        {
+            confirmandoExclusao = null;
+            MostrarToast(mensagemErro, false);
+        }
+        catch (Exception ex)
+        {
+            Logger.LogError(ex, "Falha ao excluir condição {Id}", c.IdCondicaoPagamento);
+            confirmandoExclusao = null;
+            MostrarToast("Não foi possível excluir a condição de pagamento.", false);
+        }
+        finally
+        {
+            excluindo = false;
+        }
+    }
+
+    private class FormCondicao
+    {
+        public int IdCondicaoPagamento { get; set; }
+
+        [Required(ErrorMessage = "Informe a condição de pagamento.")]
+        [StringLength(35, ErrorMessage = "A condição de pagamento aceita até 35 caracteres.")]
+        public string CondicaoPagamento { get; set; } = "";
+
+        [Range(1, MaxParcelas, ErrorMessage = "O número de parcelas deve ser entre 1 e 60.")]
+        public int NumeroParcela { get; set; } = 1;
+
+        [Range(0, 100, ErrorMessage = "O juro deve ser entre 0 e 100%.")]
+        public decimal PercentualJuro { get; set; }
+
+        [Range(0, 100, ErrorMessage = "A multa deve ser entre 0 e 100%.")]
+        public decimal PercentualMulta { get; set; }
+
+        [Range(0, 100, ErrorMessage = "O desconto deve ser entre 0 e 100%.")]
+        public decimal PercentualDesconto { get; set; }
+
+        public bool Ativo { get; set; } = true;
+    }
+}

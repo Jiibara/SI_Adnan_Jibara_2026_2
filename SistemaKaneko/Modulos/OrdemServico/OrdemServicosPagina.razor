@@ -1,0 +1,272 @@
+﻿@namespace SistemaKaneko.Telas
+@page "/ordensservico"
+@attribute [Modulo(ModulosSistema.OrdensServico)]
+@attribute [Microsoft.AspNetCore.Authorization.Authorize]
+@inherits PaginaBase
+@using System.Globalization
+@using Npgsql
+@using SistemaKaneko.Models
+@using SistemaKaneko.Data
+@using SistemaKaneko.Components
+@inject OrdemServicoRepository OsRepo
+@inject ILogger<OrdemServicosPagina> Logger
+@inject NavigationManager Nav
+
+<PageTitle>Ordens de Serviço</PageTitle>
+
+<div class="page-container">
+    <PageHeader Title="Ordens de Serviço"
+                Label="MOVIMENTOS"
+                Description="Consulta de ordens de serviço">
+        <Action>
+            @if (Pode(ModulosSistema.OrdensServico, Acao.Incluir))
+            {
+                <button type="button" class="btn-primary" @onclick="NovaOs">
+                    <span>+</span> Nova OS
+                </button>
+            }
+        </Action>
+    </PageHeader>
+
+    <TabelaCadastro Itens="@Filtrados"
+                    @bind-Filtro="filtro"
+                    Placeholder="Pesquisar número, cliente, aparelho, técnico ou situação..."
+                    Carregando="@carregando"
+                    TextoCarregando="Carregando ordens de serviço..."
+                    TituloVazio="Nenhuma ordem de serviço encontrada"
+                    DescricaoVazio="Cadastre uma nova OS ou altere sua pesquisa.">
+        <Filtros>
+            <FiltroPeriodo Dias="periodo" DiasChanged="AlterarPeriodoAsync" Observacao="OS abertas aparecem sempre." />
+        </Filtros>
+        <Cabecalho>
+            <tr>
+                <th class="text-right">Nº OS</th>
+                <th>Atendimento</th>
+                <th class="text-right">ID</th>
+                <th>Cliente</th>
+                <th>Aparelho</th>
+                <th>Modelo</th>
+                <th>Técnico</th>
+                <th>Situação</th>
+                <th class="text-right">Ações</th>
+            </tr>
+        </Cabecalho>
+        <Linha Context="o">
+            <tr @key="o.NumeroOs">
+                <td class="text-right mono">@o.NumeroOs</td>
+                <td>@(o.DataAtendimento == default ? "-" : o.DataAtendimento.ToString("dd/MM/yyyy", Br))</td>
+                <td class="text-right mono">@o.IdCliente</td>
+                <td class="cell-name">@NomeCliente(o)</td>
+                <td>@(o.Aparelho?.Aparelho ?? "-")</td>
+                <td>@(string.IsNullOrEmpty(o.ModeloAparelho) ? "-" : o.ModeloAparelho)</td>
+                <td class="mono">@TextoTecnicos(o)</td>
+                <td>
+                    <span class="status-badge @ClasseSituacao(o)">
+                        @(o.SituacaoOs?.SituacaoOs ?? "-")
+                    </span>
+                </td>
+                <td>
+                    <div style="display:flex;gap:6px;justify-content:flex-end;flex-wrap:wrap">
+                        <button type="button" class="btn-secondary" title="Consultar abertura da OS"
+                                @onclick="@(() => ConsultarAbertura(o.NumeroOs))">
+                            Abertura OS
+                        </button>
+                        @if (Pode(ModulosSistema.OsTecnica, Acao.Pesquisar))
+                        {
+                            <button type="button" class="btn-secondary" title="Consultar parte técnica"
+                                    @onclick="@(() => ConsultarTecnica(o.NumeroOs))">
+                                Parte Técnica
+                            </button>
+                        }
+                        @if (Pode(ModulosSistema.OrdensServico, Acao.Deletar))
+                        {
+                            <button type="button" class="btn-secondary" title="Excluir ordem de serviço"
+                                    @onclick="@(() => AbrirConfirmacao(o))">
+                                Excluir
+                            </button>
+                        }
+                    </div>
+                </td>
+            </tr>
+        </Linha>
+        <Rodape>
+            <span>Total de ordens de serviço: <strong>@(todos?.Count ?? 0)</strong></span>
+        </Rodape>
+    </TabelaCadastro>
+</div>
+
+@if (confirmandoExclusao is not null)
+{
+    <ModalKeys OnEscape="FecharConfirmacao" />
+
+    <ConfirmDialog Title="Excluir ordem de serviço?"
+                   Message="@($"Deseja realmente excluir a OS #{confirmandoExclusao.NumeroOs}? Essa operação não poderá ser desfeita.")"
+                   Icon="!"
+                   CancelText="Cancelar"
+                   ConfirmText="Excluir"
+                   BusyText="Excluindo..."
+                   Danger="true"
+                   Busy="@excluindo"
+                   OnCancel="FecharConfirmacao"
+                   OnConfirm="ExcluirAsync" />
+}
+
+<ToastMessage Message="@MensagemToast"
+              IsError="@(!ToastSucesso)"
+              OnClose="FecharToast" />
+
+@code {
+    private List<OrdemServicos>? todos;
+    private string filtro = "";
+    private bool carregando = true;
+    private bool excluindo;
+    private OrdemServicos? confirmandoExclusao;
+
+    private List<OrdemServicos> Filtrados
+    {
+        get
+        {
+            if (todos is null) return [];
+
+            var pesquisa = filtro.Trim();
+
+            if (pesquisa.Length == 0)
+                return todos;
+
+            return todos.Where(o =>
+            {
+                var texto = $"{o.NumeroOs} {NomeCliente(o)} {o.Aparelho?.Aparelho} " +
+                            $"{o.ModeloAparelho} {TextoTecnicos(o)} {o.SituacaoOs?.SituacaoOs} " +
+                            $"{(o.DataAtendimento == default ? "" : o.DataAtendimento.ToString("dd/MM/yyyy", Br))}";
+
+                return texto.Contains(pesquisa, StringComparison.OrdinalIgnoreCase);
+            }).ToList();
+        }
+    }
+
+    private static string NomeCliente(OrdemServicos o) =>
+        o.Cliente?.Cliente is { Length: > 0 } nome
+            ? nome
+            : o.IdCliente > 0 ? $"#{o.IdCliente}" : "-";
+
+    private static string TextoTecnicos(OrdemServicos o)
+    {
+        var tecnicos = string.Join(", ", o.ServicoOs
+            .Select(s => s.Tecnico?.Trim())
+            .Where(t => !string.IsNullOrWhiteSpace(t))
+            .Distinct(StringComparer.OrdinalIgnoreCase));
+
+        return string.IsNullOrWhiteSpace(tecnicos) ? "-" : tecnicos;
+    }
+
+    private static string ClasseSituacao(OrdemServicos o)
+    {
+        var situacao = o.SituacaoOs?.SituacaoOs ?? "";
+
+        if (situacao.Contains("cancel", StringComparison.OrdinalIgnoreCase))
+            return "status-inativo";
+
+        if (situacao.Contains("entreg", StringComparison.OrdinalIgnoreCase) ||
+            situacao.Contains("finaliz", StringComparison.OrdinalIgnoreCase) ||
+            situacao.Contains("conclu", StringComparison.OrdinalIgnoreCase))
+            return "status-ativo";
+
+        return "status-pendente";
+    }
+
+    protected override async Task OnInitializedAsync()
+    {
+        await CarregarAsync();
+    }
+
+    private void NovaOs()
+    {
+        if (SemPermissao(ModulosSistema.OrdensServico, Acao.Incluir)) return;
+        Nav.NavigateTo("/ordensservico/abertura");
+    }
+
+    private void ConsultarAbertura(int numeroOs) =>
+        Nav.NavigateTo($"/ordensservico/abertura/{numeroOs}");
+
+    private void ConsultarTecnica(int numeroOs) =>
+        Nav.NavigateTo($"/ordensservico/tecnica/{numeroOs}?consulta=true");
+
+    // Período da lista (Utils/Periodo): o corte é feito no banco ao carregar.
+    private int? periodo = Periodo.Padrao;
+
+    private async Task AlterarPeriodoAsync(int? dias)
+    {
+        periodo = dias;
+        await CarregarAsync();
+    }
+
+    private async Task CarregarAsync()
+    {
+        carregando = true;
+
+        try
+        {
+            todos = (await OsRepo.ListarAsync(Periodo.Desde(periodo)))?.ToList() ?? [];
+        }
+        catch (Exception ex)
+        {
+            Logger.LogError(ex, "Falha ao listar ordens de serviço");
+            todos ??= [];
+            MostrarToast("Não foi possível carregar as ordens de serviço.", false);
+        }
+        finally
+        {
+            carregando = false;
+        }
+    }
+
+    private void AbrirConfirmacao(OrdemServicos os) => confirmandoExclusao = os;
+
+    private void FecharConfirmacao()
+    {
+        if (excluindo) return;
+
+        confirmandoExclusao = null;
+    }
+
+    private async Task ExcluirAsync()
+    {
+        if (SemPermissao(ModulosSistema.OrdensServico, Acao.Deletar)) return;
+        if (confirmandoExclusao is null || excluindo) return;
+
+        var os = confirmandoExclusao;
+        excluindo = true;
+
+        try
+        {
+            await OsRepo.ExcluirAsync(os.NumeroOs);
+
+            confirmandoExclusao = null;
+            MostrarToast($"OS #{os.NumeroOs} excluída com sucesso!", true);
+
+            await CarregarAsync();
+        }
+        catch (KeyNotFoundException ex)
+        {
+            confirmandoExclusao = null;
+            MostrarToast(ex.Message, false);
+            await CarregarAsync();
+        }
+        catch (PostgresException ex) when (ErroBanco.Mensagem(ex, referencia: $"A OS #{os.NumeroOs} está em uso e não pode ser excluída.") is { } mensagemErro)
+        {
+            confirmandoExclusao = null;
+            MostrarToast(mensagemErro, false);
+        }
+        catch (Exception ex)
+        {
+            Logger.LogError(ex, "Falha ao excluir OS {NumeroOs}", os.NumeroOs);
+            confirmandoExclusao = null;
+            MostrarToast("Erro ao excluir a ordem de serviço.", false);
+        }
+        finally
+        {
+            excluindo = false;
+        }
+    }
+
+}

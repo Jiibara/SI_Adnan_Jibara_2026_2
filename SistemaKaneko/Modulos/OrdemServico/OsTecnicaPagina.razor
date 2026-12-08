@@ -1,0 +1,1907 @@
+﻿@namespace SistemaKaneko.Telas
+@page "/ordensservico/tecnica"
+@page "/ordensservico/tecnica/{NumeroOsRota:int}"
+@attribute [Modulo(ModulosSistema.OsTecnica)]
+@attribute [Microsoft.AspNetCore.Authorization.Authorize]
+@inherits PaginaBase
+@using System.ComponentModel.DataAnnotations
+@using System.Globalization
+@using System.Security.Claims
+@using System.Text.Json
+@using Microsoft.AspNetCore.Components.Authorization
+@using Microsoft.AspNetCore.Components.Forms
+@using Npgsql
+@using SistemaKaneko.Models
+@using SistemaKaneko.Data
+@using SistemaKaneko.Components
+@using SistemaKaneko.Components.LookUps
+@using ProdutoModel = SistemaKaneko.Models.Produtos
+@inject OrdemServicoRepository OsRepo
+@inject SituacoesOsRepository SituacoesRepo
+@inject ServicosRepository ServicosRepo
+@inject FuncionariosRepository FuncionariosRepo
+@inject DefeitosRepository DefeitosRepo
+@inject CategoriasProdutoRepository CategoriasRepo
+@inject NavigationManager Nav
+@inject AuthenticationStateProvider AuthProvider
+@inject ILogger<OsTecnicaPagina> Logger
+
+<PageTitle>Parte Técnica da OS</PageTitle>
+<style>
+    .os-tabs {
+        border-bottom: 1px solid var(--k-borda);
+        display: flex;
+        flex-wrap: wrap;
+        gap: 4px;
+        margin-bottom: 18px;
+    }
+
+    .os-tab {
+        background: transparent;
+        border: none;
+        border-bottom: 3px solid transparent;
+        color: var(--k-texto-suave);
+        cursor: pointer;
+        font-weight: 600;
+        padding: 10px 16px;
+    }
+
+        .os-tab.ativa {
+            border-bottom-color: var(--k-primaria);
+            color: var(--k-primaria);
+        }
+
+    .check-row {
+        align-items: center;
+        display: inline-flex;
+        gap: 8px;
+        margin-right: 20px;
+    }
+
+    .field-check {
+        align-items: center;
+        display: flex;
+        gap: 8px;
+        height: 100%;
+        padding-top: 22px;
+    }
+
+    .os-subtitle {
+        color: var(--k-texto);
+        font-size: 14px;
+        font-weight: 700;
+        margin: 22px 0 10px;
+    }
+
+        .os-subtitle:first-child {
+            margin-top: 0;
+        }
+
+    .os-table-section {
+        margin-top: 14px;
+    }
+
+        .os-table-section .table-scroll {
+            margin-top: 8px;
+        }
+
+    .os-cell-input {
+        min-width: 70px;
+    }
+
+    .os-totalizadores {
+        display: grid;
+        grid-template-columns: repeat(4, minmax(130px, 200px));
+        gap: 14px;
+        justify-content: end;
+        margin-top: 22px;
+    }
+
+        .os-totalizadores .field label {
+            font-weight: 600;
+        }
+
+    .os-aviso {
+        background: #ecfdf5;
+        border: 1px solid #a7f3d0;
+        border-radius: 8px;
+        color: #065f46;
+        font-weight: 600;
+        margin-top: 14px;
+        padding: 10px 14px;
+    }
+
+    @@media (max-width: 960px) {
+        .os-totalizadores {
+            grid-template-columns: repeat(2, minmax(0, 1fr));
+        }
+    }
+</style>
+
+<div class="page-container">
+    @if (osAtual is null)
+    {
+        @* ═════════════════════════ PESQUISA DA OS ABERTA ═════════════════════════ *@
+        <PageHeader Title="Parte Técnica"
+                    Label="MOVIMENTOS"
+                    Description="Escolha uma OS aberta para preencher a parte técnica">
+            <Action>
+                <button type="button" class="btn-secondary" @onclick='() => Nav.NavigateTo("/ordensservico/abertura")'>
+                    Abrir nova OS
+                </button>
+            </Action>
+        </PageHeader>
+
+        <div class="table-card">
+            <div class="table-toolbar">
+                <SearchBox @bind-Value="filtro"
+                           Placeholder="Pesquisar número, cliente, aparelho ou série..." />
+
+                <label class="check-row" style="margin:0 12px">
+                    <input type="checkbox" checked="@mostrarFechadas" @onchange="AlternarFechadasAsync" />
+                    Mostrar OS fechadas
+                </label>
+
+                <span class="result-count">@OsListadas.Count @(mostrarFechadas ? "OS" : "OS aberta(s)")</span>
+            </div>
+
+            @if (carregando)
+            {
+                <div class="loading">Carregando ordens de serviço...</div>
+            }
+            else if (OsListadas.Count == 0)
+            {
+                <EmptyState Title="Nenhuma OS encontrada"
+                            Description="Abra uma nova OS ou altere sua pesquisa." />
+            }
+            else
+            {
+                <div class="table-scroll">
+                    <table class="data-table">
+                        <thead>
+                            <tr>
+                                <th class="text-right">Nº OS</th>
+                                <th>Abertura</th>
+                                <th>Cliente</th>
+                                <th>Aparelho</th>
+                                <th>Série</th>
+                                <th>Situação</th>
+                                <th class="text-right">Ações</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            @foreach (var o in OsListadas)
+                            {
+                                <tr @key="o.NumeroOs">
+                                    <td class="text-right mono">@o.NumeroOs</td>
+                                    <td>@(o.DataAtendimento == default ? "-" : o.DataAtendimento.ToString("dd/MM/yyyy", Br))</td>
+                                    <td class="cell-name">@NomeCliente(o)</td>
+                                    <td>@(o.Aparelho?.Aparelho ?? "-")</td>
+                                    <td class="mono">@(string.IsNullOrEmpty(o.Serie) ? "-" : o.Serie)</td>
+                                    <td>
+                                        <span class="status-badge @ClasseSituacao(o)">@(o.SituacaoOs?.SituacaoOs ?? "-")</span>
+                                    </td>
+                                    <td class="text-right">
+                                        @if (EstaFechada(o))
+                                        {
+                                            <button type="button" class="btn-secondary" @onclick="() => AbrirOsAsync(o.NumeroOs)">
+                                                Consultar
+                                            </button>
+                                        }
+                                        else
+                                        {
+                                            <button type="button" class="btn-primary" @onclick="() => AbrirOsAsync(o.NumeroOs)">
+                                                Técnico
+                                            </button>
+                                        }
+                                    </td>
+                                </tr>
+                            }
+                        </tbody>
+                    </table>
+                </div>
+            }
+        </div>
+    }
+    else
+    {
+        @* ═════════════════════════ FICHA TÉCNICA ═════════════════════════ *@
+        <PageHeader Title="@($"Parte Técnica — OS #{form.NumeroOs}")"
+                    Label="MOVIMENTOS"
+                    Description="Complemento técnico da ordem de serviço">
+            <Action>
+                <button type="button" class="btn-secondary" @onclick="TentarVoltar">Trocar OS</button>
+            </Action>
+        </PageHeader>
+
+        <EditForm @ref="editForm" Model="form">
+            <DataAnnotationsValidator />
+
+            @* ───── Cabeçalho (vem da OS aberta) ───── *@
+            <div class="table-card" style="padding:20px">
+                <div class="form-grid" style="--cols: 100px minmax(260px, 1fr) 180px">
+                    <div class="field">
+                        <label>Nº OS</label>
+                        <input class="form-input text-right" style="background-color:#f1f5f9" value="@form.NumeroOs" readonly />
+                    </div>
+
+                    <div class="field">
+                        <label>Cliente</label>
+                        <input class="form-input" style="background-color:#f1f5f9" value="@NomeCliente(Cab)" readonly />
+                    </div>
+
+                    <div class="field">
+                        <label>Telefone</label>
+                        <input class="form-input" style="background-color:#f1f5f9" value="@clienteFone" readonly />
+                    </div>
+                </div>
+
+                <div class="form-grid" style="--cols: minmax(220px, 1fr) 160px minmax(220px, 1fr)">
+                    <div class="field">
+                        <label>Aparelho</label>
+                        <input class="form-input" style="background-color:#f1f5f9" value="@(Cab.Aparelho?.Aparelho ?? "-")" readonly />
+                    </div>
+
+                    <div class="field">
+                        <label>Série</label>
+                        <input class="form-input" style="background-color:#f1f5f9" value="@osAtual.Serie" readonly />
+                    </div>
+
+                    <div class="field">
+                        <label>Acessório</label>
+                        <input class="form-input" style="background-color:#f1f5f9" value="@osAtual.Acessorio" readonly />
+                    </div>
+                </div>
+
+                <div class="form-grid" style="--cols: 1fr">
+                    <div class="field">
+                        <label>Defeito reclamado</label>
+                        <input class="form-input" style="background-color:#f1f5f9" value="@DefeitosTexto" readonly />
+                    </div>
+                </div>
+
+                @if (somenteLeitura)
+                {
+                    <div class="os-aviso" style="background:#fef2f2;border-color:#fecaca;color:#991b1b">
+                        @(osFechada
+                            ? "OS fechada: somente consulta. Não pode ser alterada."
+                            : "Somente consulta: você não tem permissão para alterar a parte técnica.")
+                    </div>
+                }
+
+                @if (form.TemGarantia)
+                {
+                    <div class="os-aviso">Retorno / Garantia: sem custo para o cliente. O total geral fica em R$ 0,00.</div>
+                }
+            </div>
+
+            <div class="table-card" style="padding:20px;margin-top:16px">
+                <div class="os-tabs">
+                    @foreach (var (chave, rotulo) in Abas)
+                    {
+                        <button type="button"
+                                class="os-tab @(aba == chave ? "ativa" : "")"
+                                @onclick="() => aba = chave">
+                            @rotulo
+                        </button>
+                    }
+                </div>
+
+                <fieldset disabled="@somenteLeitura" style="border:0;margin:0;min-width:0;padding:0">
+                @if (aba == "atendimento")
+                {
+                    @* ───── Serviços efetuados ───── *@
+                    <div class="os-subtitle">Serviços efetuados</div>
+
+                    <div class="form-grid" style="--cols: minmax(280px, 520px)">
+                        <div class="field">
+                            <LookupField Value=""
+                                         Placeholder="Pesquisar serviço para adicionar..."
+                                         OnSearch="AbrirConsultaServicos" />
+                        </div>
+                    </div>
+
+                    <div class="os-table-section">
+                        <div class="table-scroll">
+                            <table class="data-table">
+                                <thead>
+                                    <tr>
+                                        <th class="text-right" style="width:90px">Código</th>
+                                        <th>Serviço</th>
+                                        <th class="text-right" style="width:100px">Qtde</th>
+                                        <th class="text-right" style="width:130px">Valor unit.</th>
+                                        <th class="text-right" style="width:100px">Desc. %</th>
+                                        <th class="text-right" style="width:130px">Desc. R$ (un.)</th>
+                                        <th class="text-right" style="width:130px">Valor bruto</th>
+                                        <th class="text-right" style="width:140px">Valor c/ desconto</th>
+                                        <th class="text-right" style="width:90px">Cód. téc.</th>
+                                            <th style="width:350px">Técnico</th>
+                                        <th></th>
+                                    </tr>
+                                </thead>
+                                <tbody>
+                                    @if (form.Servicos.Count == 0)
+                                    {
+                                        <tr><td colspan="11" class="text-center">Nenhum serviço adicionado.</td></tr>
+                                    }
+
+                                    @foreach (var item in form.Servicos)
+                                    {
+                                        <tr @key="item.IdServico">
+                                            <td class="text-right mono">@item.IdServico</td>
+                                            <td class="cell-name">@NomeServico(item.IdServico)</td>
+                                            <td>
+                                                <InputNumero class="form-input text-right os-cell-input" @bind-Value="item.Quantidade" />
+                                            </td>
+                                            <td>
+                                                <InputNumero class="form-input text-right os-cell-input" @bind-Value="item.ValorUnitario" />
+                                            </td>
+                                            <td>
+                                                <InputNumero class="form-input text-right os-cell-input"
+                                                             Value="item.PercentualExibido"
+                                                             ValueChanged="@((decimal v) => item.DefinirPercentual(v))"
+                                                             ValueExpression="@(() => item.PercentualExibido)"
+                                                              @onblur="() => NormalizarDescontos(item)" />
+                                            </td>
+                                            <td>
+                                                <InputNumero class="form-input text-right os-cell-input"
+                                                             Value="item.DescontoUnitario"
+                                                             ValueChanged="@((decimal v) => item.DefinirValor(v))"
+                                                             ValueExpression="@(() => item.DescontoUnitario)"
+                                                              @onblur="() => NormalizarDescontos(item)" />
+                                            </td>
+                                            <td class="text-right mono">@item.Bruto.ToString("C2", Br)</td>
+                                            <td class="text-right mono"><strong>@item.Total.ToString("C2", Br)</strong></td>
+                                            <td class="text-right mono">@(item.IdFuncionario > 0 ? item.IdFuncionario.ToString() : "")</td>
+                                            <td>
+                                                <input class="form-input os-cell-input"
+                                                       style="min-width:160px;background-color:#f1f5f9"
+                                                       value="@NomeFuncionario(item.IdFuncionario)"
+                                                       readonly />
+                                            </td>
+                                            <td class="text-right">
+                                                <button type="button" class="btn-secondary"
+                                                        @onclick="() => form.Servicos.Remove(item)">
+                                                    Remover
+                                                </button>
+                                            </td>
+                                        </tr>
+                                    }
+                                </tbody>
+                            </table>
+                        </div>
+                    </div>
+
+                    @* ───── Produtos ───── *@
+                    <div class="os-subtitle">Produtos</div>
+
+                    <div class="form-grid" style="--cols: minmax(280px, 520px)">
+                        <div class="field">
+                            <LookupField Value=""
+                                         Placeholder="Pesquisar produto para adicionar..."
+                                         OnSearch="AbrirConsultaPecas" />
+                        </div>
+                    </div>
+
+                    <div class="os-table-section">
+                        <div class="table-scroll">
+                            <table class="data-table">
+                                <thead>
+                                    <tr>
+                                        <th class="text-right" style="width:90px">Código</th>
+                                        <th>Produto</th>
+                                        <th class="text-right" style="width:100px">Qtde</th>
+                                        <th class="text-right" style="width:130px">Valor unit.</th>
+                                        <th class="text-right" style="width:100px">Desc. %</th>
+                                        <th class="text-right" style="width:130px">Desc. R$ (un.)</th>
+                                        <th class="text-right" style="width:130px">Valor bruto</th>
+                                        <th class="text-right" style="width:140px">Valor c/ desconto</th>
+                                        <th></th>
+                                    </tr>
+                                </thead>
+                                <tbody>
+                                    @if (form.Produtos.Count == 0)
+                                    {
+                                        <tr><td colspan="9" class="text-center">Nenhum produto adicionado.</td></tr>
+                                    }
+
+                                    @foreach (var item in form.Produtos)
+                                    {
+                                        <tr @key="item.IdProduto">
+                                            <td class="text-right mono">@item.IdProduto</td>
+                                            <td class="cell-name">
+                                                @(string.IsNullOrEmpty(item.Nome) ? $"Produto #{item.IdProduto}" : item.Nome)
+                                            </td>
+                                            <td>
+                                                <InputNumero class="form-input text-right os-cell-input" @bind-Value="item.Quantidade" />
+                                            </td>
+                                            <td>
+                                                <InputNumero class="form-input text-right os-cell-input" @bind-Value="item.ValorUnitario" />
+                                            </td>
+                                            <td>
+                                                <InputNumero class="form-input text-right os-cell-input"
+                                                             Value="item.PercentualExibido"
+                                                             ValueChanged="@((decimal v) => item.DefinirPercentual(v))"
+                                                             ValueExpression="@(() => item.PercentualExibido)"
+                                                              @onblur="() => NormalizarDescontos(item)" />
+                                            </td>
+                                            <td>
+                                                <InputNumero class="form-input text-right os-cell-input"
+                                                             Value="item.DescontoUnitario"
+                                                             ValueChanged="@((decimal v) => item.DefinirValor(v))"
+                                                             ValueExpression="@(() => item.DescontoUnitario)"
+                                                              @onblur="() => NormalizarDescontos(item)" />
+                                            </td>
+                                            <td class="text-right mono">@item.Bruto.ToString("C2", Br)</td>
+                                            <td class="text-right mono"><strong>@item.Total.ToString("C2", Br)</strong></td>
+                                            <td class="text-right">
+                                                <button type="button" class="btn-secondary"
+                                                        @onclick="() => form.Produtos.Remove(item)">
+                                                    Remover
+                                                </button>
+                                            </td>
+                                        </tr>
+                                    }
+                                </tbody>
+                            </table>
+                        </div>
+                    </div>
+
+                    @* ───── Totais ───── *@
+                    <div class="os-totalizadores">
+                        <div class="field">
+                            <label>Total de serviços</label>
+                            <input class="form-input text-right" value="@TotalServicos.ToString("C2", Br)" readonly />
+                        </div>
+
+                        <div class="field">
+                            <label>Total de peças</label>
+                            <input class="form-input text-right" value="@TotalPecas.ToString("C2", Br)" readonly />
+                        </div>
+
+                        <div class="field">
+                            <label>Subtotal bruto</label>
+                            <input class="form-input text-right" value="@Subtotal.ToString("C2", Br)" readonly />
+                        </div>
+
+                        <div class="field">
+                            <label>Desconto</label>
+                            <input class="form-input text-right" value="@DescontoTotal.ToString("C2", Br)" readonly />
+                        </div>
+                    </div>
+
+                    <div class="form-grid" style="--cols: 90px minmax(260px, 1fr) minmax(200px, 260px); margin-top:14px">
+                        <div class="field">
+                            <label>Cód.</label>
+                            <input class="form-input text-right"
+                                   style="background-color:#f1f5f9"
+                                   value="@(form.IdSituacaoOs > 0 ? form.IdSituacaoOs.ToString() : "")"
+                                   readonly />
+                        </div>
+
+                        <div class="field">
+                            <label>Situação <span>*</span></label>
+                            <LookupField Value="@NomeSituacaoSelecionada"
+                                         Placeholder="Pesquisar situação..."
+                                         OnSearch="AbrirConsultaSituacoes" />
+                        </div>
+
+                        <div class="field">
+                            <label style="font-weight:600">Total geral</label>
+                            <input class="form-input text-right"
+                                   style="font-weight:700"
+                                   value="@TotalGeral.ToString("C2", Br)"
+                                   readonly />
+                        </div>
+                    </div>
+
+                    <div class="form-grid" style="--cols: 1fr; margin-top:14px">
+                        <div class="field">
+                            <label>Observação do técnico</label>
+                            <InputUpper class="form-input" @bind-Value="form.ObservacaoTecnico" rows="3" maxlength="150" />
+                            <ValidationMessage For="@(() => form.ObservacaoTecnico)" />
+                        </div>
+                    </div>
+                }
+                else
+                {
+                    @* ───── Dados do equipamento (igual ao original) ───── *@
+                    <div class="os-subtitle">Dados do equipamento</div>
+
+                    <div class="form-grid" style="--cols: minmax(180px, 1fr) minmax(180px, 1fr) 140px">
+                        <div class="field">
+                            <label>Sistema operacional</label>
+                            <InputUpper class="form-input" @bind-Value="form.SistemaOperacional" maxlength="10" />
+                            <ValidationMessage For="@(() => form.SistemaOperacional)" />
+                        </div>
+
+                        <div class="field">
+                            <label>Office</label>
+                            <InputUpper class="form-input" @bind-Value="form.VersaoOffice" maxlength="10" />
+                            <ValidationMessage For="@(() => form.VersaoOffice)" />
+                        </div>
+
+                        <div class="field-check">
+                            <label class="check-row">
+                                <InputCheckbox @bind-Value="form.OfficeAtivo" />
+                                Office ativo
+                            </label>
+                        </div>
+                    </div>
+
+                    <div class="form-grid" style="--cols: minmax(200px, 1fr) 130px 190px">
+                        <div class="field">
+                            <label>Senha</label>
+                            <InputText class="form-input" @bind-Value="form.Senha" maxlength="30" />
+                            <ValidationMessage For="@(() => form.Senha)" />
+                        </div>
+
+                        <div class="field-check">
+                            <label class="check-row">
+                                <InputCheckbox @bind-Value="form.TemLacres" />
+                                Tem lacres
+                            </label>
+                        </div>
+
+                        <div class="field-check">
+                            <label class="check-row">
+                                <InputCheckbox @bind-Value="form.EquipamentoLiga" />
+                                Equipamento liga
+                            </label>
+                        </div>
+                    </div>
+
+                    <div class="form-grid" style="--cols: minmax(220px, 1.4fr) minmax(220px, 1.4fr) 160px 160px">
+                        <div class="field">
+                            <label>Processador</label>
+                            <ProdutoField Value="@form.IdProcessador"
+                                          Placeholder="Pesquisar processador..."
+                                          OnSearch="AbrirConsultaProcessador" />
+                        </div>
+
+                        <div class="field">
+                            <label>Placa-mãe</label>
+                            <ProdutoField Value="@form.IdPlacaMae"
+                                          Placeholder="Pesquisar placa-mãe..."
+                                          OnSearch="AbrirConsultaPlacaMae" />
+                        </div>
+
+                        <div class="field">
+                            <label>Socket</label>
+                            <InputUpper class="form-input" @bind-Value="form.Socket" maxlength="150" />
+                            <ValidationMessage For="@(() => form.Socket)" />
+                        </div>
+
+                        <div class="field">
+                            <label>BIOS</label>
+                            <InputUpper class="form-input" @bind-Value="form.Bios" maxlength="15" />
+                            <ValidationMessage For="@(() => form.Bios)" />
+                        </div>
+                    </div>
+
+                    <div class="form-grid" style="--cols: minmax(260px, 1fr) 160px">
+                        <div class="field">
+                            <label>Memória (tipo)</label>
+                            <ProdutoField Value="@form.IdMemoria"
+                                          Placeholder="Pesquisar memória..."
+                                          OnSearch="AbrirConsultaMemoria" />
+                        </div>
+
+                        <div class="field">
+                            <label>Máx.</label>
+                            <InputUpper class="form-input" @bind-Value="form.MemoriaMax" maxlength="150" />
+                            <ValidationMessage For="@(() => form.MemoriaMax)" />
+                        </div>
+                    </div>
+
+                    <div class="os-subtitle">HD / SSD</div>
+
+                    <div class="form-grid" style="--cols: minmax(280px, 520px)">
+                        <div class="field">
+                            <LookupField Value=""
+                                         Placeholder="Pesquisar HD / SSD para adicionar..."
+                                         OnSearch="AbrirConsultaArmazenamento" />
+                        </div>
+                    </div>
+
+                    <div class="os-table-section">
+                        <div class="table-scroll">
+                            <table class="data-table">
+                                <thead>
+                                    <tr>
+                                        <th class="text-right" style="width:90px">Código</th>
+                                        <th>Armazenamento</th>
+                                        <th style="width:220px">Usado</th>
+                                        <th></th>
+                                    </tr>
+                                </thead>
+                                <tbody>
+                                    @if (form.Armazenamentos.Count == 0)
+                                    {
+                                        <tr><td colspan="4" class="text-center">Nenhum HD / SSD adicionado.</td></tr>
+                                    }
+
+                                    @foreach (var item in form.Armazenamentos)
+                                    {
+                                        <tr @key="item.IdProduto">
+                                            <td class="text-right mono">@item.IdProduto</td>
+                                            <td class="cell-name">
+                                                @(string.IsNullOrEmpty(item.Nome) ? $"Produto #{item.IdProduto}" : item.Nome)
+                                            </td>
+                                            <td>
+                                                <InputUpper class="form-input" @bind-Value="item.Usado" maxlength="150" />
+                                            </td>
+                                            <td class="text-right">
+                                                <button type="button" class="btn-secondary"
+                                                        @onclick="() => form.Armazenamentos.Remove(item)">
+                                                    Remover
+                                                </button>
+                                            </td>
+                                        </tr>
+                                    }
+                                </tbody>
+                            </table>
+                        </div>
+                    </div>
+
+                    @* ───── Procedimentos efetuados (checklist) ───── *@
+                    <div class="os-subtitle">Procedimentos efetuados</div>
+
+                    <div class="form-grid" style="--cols: minmax(280px, 520px)">
+                        <div class="field">
+                            <LookupField Value=""
+                                         Placeholder="Pesquisar procedimento para adicionar..."
+                                         OnSearch="AbrirConsultaProcedimentos" />
+                        </div>
+                    </div>
+
+                    <div class="os-table-section">
+                        <div class="table-scroll">
+                            <table class="data-table">
+                                <thead>
+                                    <tr>
+                                        <th class="text-right" style="width:90px">Código</th>
+                                        <th>Procedimento</th>
+                                        <th style="width:100px">Posição</th>
+                                        <th style="width:330px">Data / hora fim</th>
+                                        <th class="text-center" style="width:90px">Checagem</th>
+                                        <th>Obs.</th>
+                                        <th></th>
+                                    </tr>
+                                </thead>
+                                <tbody>
+                                    @if (form.Procedimentos.Count == 0)
+                                    {
+                                        <tr><td colspan="7" class="text-center">Nenhum procedimento adicionado.</td></tr>
+                                    }
+
+                                    @foreach (var item in form.Procedimentos)
+                                    {
+                                        <tr @key="item.IdProcedimento">
+                                            <td class="text-right mono">@item.IdProcedimento</td>
+                                            <td class="cell-name">@(string.IsNullOrEmpty(item.Nome) ? $"Procedimento #{item.IdProcedimento}" : item.Nome)</td>
+                                            <td>
+                                                <InputUpper class="form-input os-cell-input" @bind-Value="item.Posicao" maxlength="5" />
+                                            </td>
+                                            <td>
+                                                <div style="display:flex;gap:6px">
+                                                    <DatePicker Value="@(item.HoraFim?.Date)"
+                                                                ValueChanged="@((DateTime? d) => AlterarDataFim(item, d))"
+                                                                CssClass="form-input" />
+                                                    <input type="time"
+                                                           class="form-input"
+                                                           style="max-width:120px"
+                                                           value="@(item.HoraFim?.ToString("HH:mm"))"
+                                                           @onchange="e => AlterarHoraFim(item, e.Value?.ToString())" />
+                                                </div>
+                                            </td>
+                                            <td class="text-center">
+                                                <input type="checkbox"
+                                                       checked="@item.Checagem"
+                                                       @onchange="e => item.Checagem = LerCheckbox(e)" />
+                                            </td>
+                                            <td>
+                                                <InputUpper class="form-input" @bind-Value="item.Observacao" maxlength="150" />
+                                            </td>
+                                            <td class="text-right">
+                                                <button type="button" class="btn-secondary"
+                                                        @onclick="() => form.Procedimentos.Remove(item)">
+                                                    Remover
+                                                </button>
+                                            </td>
+                                        </tr>
+                                    }
+                                </tbody>
+                            </table>
+                        </div>
+                    </div>
+                }
+
+                </fieldset>
+
+                <div style="display:flex;gap:10px;justify-content:flex-end;margin-top:20px">
+                    <button type="button" class="btn-secondary" @onclick="TentarVoltar" disabled="@salvando">
+                        @(somenteLeitura ? "Voltar" : "Cancelar")
+                    </button>
+
+                    @if (!somenteLeitura)
+                    {
+                        <button type="button" class="btn-primary" @onclick="SalvarAsync" disabled="@salvando">
+                            @(salvando ? "Salvando..." : "Salvar parte técnica")
+                        </button>
+                    }
+                </div>
+            </div>
+        </EditForm>
+    }
+</div>
+
+@if (consultaProdutosAberta)
+{
+    <ProdutoLookup OnSelect="SelecionarProduto"
+                   OnClose="FecharConsultaProdutos"
+                   CategoriaFiltro="@CategoriaProdutoFiltro" />
+}
+
+@if (consultaSituacoesAberta)
+{
+    <SituacaoOsLookup OnSelect="SelecionarSituacao" OnClose="FecharConsultaSituacoes" />
+}
+
+@if (consultaServicosAberta)
+{
+    <ServicoLookup OnSelect="SelecionarServico" OnClose="FecharConsultaServicos" />
+}
+
+@if (consultaProcedimentosAberta)
+{
+    <ProcedimentoLookup OnSelect="SelecionarProcedimento" OnClose="FecharConsultaProcedimentos" />
+}
+
+<ModalKeys OnEscape="TentarVoltar" />
+
+@if (confirmandoVoltar)
+{
+    <ConfirmDialog Title="Sair sem salvar?"
+                   Message="Existem alterações não salvas. Se sair agora, elas serão perdidas."
+                   Icon="!"
+                   CancelText="Continuar editando"
+                   ConfirmText="Sair mesmo assim"
+                   OnCancel="CancelarVoltar"
+                   OnConfirm="ConfirmarVoltar" />
+}
+
+<ToastMessage Message="@MensagemToast"
+              IsError="@(!ToastSucesso)"
+              OnClose="FecharToast" />
+
+@code {
+    [Parameter] public int NumeroOsRota { get; set; }
+    [SupplyParameterFromQuery(Name = "voltar")] public string? OrigemVolta { get; set; }
+    [SupplyParameterFromQuery(Name = "consulta")] public bool Consulta { get; set; }
+
+    private bool VoltarParaLista =>
+        Consulta || string.Equals(OrigemVolta, "lista", StringComparison.OrdinalIgnoreCase);
+
+    private enum DestinoProduto { Peca, Processador, PlacaMae, Memoria, Armazenamento }
+    private enum ModoDesconto { Percentual, Valor }
+
+    private const string SlotProcessador = "processador";
+    private const string SlotPlacaMae = "placa-mae";
+    private const string SlotMemoria = "memoria";
+    private const string SlotArmazenamento = "armazenamento";
+
+    private List<OrdemServicos>? todos;
+    private List<SituacoesOS> situacoes = [];
+    private List<Servicos> servicos = [];
+    private List<Funcionarios> funcionarios = [];
+    private List<Defeitos> defeitos = [];
+    private List<CategoriasProduto> categorias = [];
+
+    // osAtual = OS completa (é ela que volta para o AtualizarAsync, então campos que esta tela
+    // não edita são preservados). cabecalho = linha da lista, que traz cliente/aparelho.
+    private OrdemServicos? osAtual;
+    private OrdemServicos? cabecalho;
+    private OrdemServicos Cab => cabecalho ?? osAtual!;
+
+    private FormTecnico form = new();
+    private EditForm? editForm;
+
+    // Atendimento = serviços, produtos e totais. Equipamento = dados do equipamento e checklist de procedimentos (não entram nos totais).
+    private static readonly (string Chave, string Rotulo)[] Abas =
+    [
+        ("atendimento", "Atendimento"),
+        ("equipamento", "Equipamento e procedimentos")
+    ];
+
+    private string aba = "atendimento";
+    private string tecnicoLogado = "";
+    private int funcionarioLogado;
+    private bool somenteLeitura;
+    private bool osFechada;
+    private bool mostrarFechadas;
+    private string filtro = "";
+    private string formOriginal = "";
+    private string clienteFone = "";
+
+    private bool carregando = true;
+    private bool consultaProdutosAberta;
+    private bool consultaSituacoesAberta;
+    private bool consultaServicosAberta;
+    private bool consultaProcedimentosAberta;
+    private bool confirmandoVoltar;
+    private bool salvando;
+
+    private DestinoProduto destinoProduto = DestinoProduto.Peca;
+
+    private string? CategoriaProdutoFiltro => destinoProduto switch
+    {
+        DestinoProduto.Processador => "processador",
+        DestinoProduto.PlacaMae => "placa-mae",
+        DestinoProduto.Memoria => "memoria",
+        DestinoProduto.Armazenamento => "armazenamento",
+        _ => null
+    };
+
+    // ───────────────────────── Totais ─────────────────────────
+
+    private decimal TotalServicos => form.Servicos.Sum(s => s.Total);
+    private decimal TotalPecas => form.Produtos.Sum(p => p.Total);
+    private decimal Subtotal => form.Servicos.Sum(s => s.Bruto) + form.Produtos.Sum(p => p.Bruto);
+    private decimal DescontoTotal => form.Servicos.Sum(s => s.DescontoTotal) + form.Produtos.Sum(p => p.DescontoTotal);
+
+    // Retorno / Garantia não custa nada.
+    private decimal TotalGeral => form.TemGarantia ? 0m : Subtotal - DescontoTotal;
+
+    // ───────────────────────── Apoio ─────────────────────────
+
+    private string NomeSituacaoSelecionada =>
+        situacoes.FirstOrDefault(s => s.IdSituacaoOs == form.IdSituacaoOs)?.SituacaoOs ?? "";
+
+    private string DefeitosTexto =>
+        osAtual is null
+            ? ""
+            : string.Join(" • ", osAtual.DefeitoOs.Select(d => NomeDefeito(d.IdDefeito)));
+
+    private string NomeServico(int id) =>
+        servicos.FirstOrDefault(s => s.IdServico == id)?.Servico is { Length: > 0 } nome ? nome : $"Serviço #{id}";
+
+    private string NomeFuncionario(int id) =>
+        funcionarios.FirstOrDefault(f => f.IdFuncionario == id)?.Funcionario is { Length: > 0 } nome
+            ? nome
+            : id > 0 ? $"#{id}" : "-";
+
+    private static void NormalizarDescontos(FormItem item)
+    {
+        item.DescontoPercentual = Math.Clamp(item.DescontoPercentual, 0, 100);
+        item.DescontoFixo = Math.Max(item.DescontoFixo, 0);
+    }
+
+    private string NomeDefeito(int id) =>
+        defeitos.FirstOrDefault(d => d.IdDefeito == id)?.Defeito is { Length: > 0 } nome ? nome : $"Defeito #{id}";
+
+    private static bool EstaFechada(OrdemServicos o) =>
+        OrdemServicoRepository.SituacaoFechada(o.SituacaoOs?.SituacaoOs);
+
+    private static bool LerCheckbox(ChangeEventArgs e) =>
+        e.Value is bool valor ? valor : bool.TryParse(e.Value?.ToString(), out var convertido) && convertido;
+
+    private static string ClasseSituacao(OrdemServicos o)
+    {
+        if ((o.SituacaoOs?.SituacaoOs ?? "").Contains("cancel", StringComparison.OrdinalIgnoreCase))
+            return "status-inativo";
+
+        return EstaFechada(o) ? "status-ativo" : "status-pendente";
+    }
+
+    private async Task AlternarFechadasAsync(ChangeEventArgs e)
+    {
+        mostrarFechadas = LerCheckbox(e);
+        await CarregarAsync();
+    }
+
+    private static string NomeCliente(OrdemServicos o) =>
+        o.Cliente?.Cliente is { Length: > 0 } nome
+            ? nome
+            : o.IdCliente > 0 ? $"#{o.IdCliente}" : "-";
+
+    private List<OrdemServicos> OsListadas
+    {
+        get
+        {
+            if (todos is null) return [];
+
+            var pesquisa = (filtro ?? "").Trim();
+
+            return todos.Where(o =>
+            {
+                if (!mostrarFechadas && EstaFechada(o)) return false;
+                if (pesquisa.Length == 0) return true;
+
+                var texto = $"{o.NumeroOs} {NomeCliente(o)} {o.Aparelho?.Aparelho} {o.ModeloAparelho} {o.Serie}";
+
+                return texto.Contains(pesquisa, StringComparison.OrdinalIgnoreCase);
+            }).ToList();
+        }
+    }
+
+    private static DateTime? ParaDateTime(DateOnly d) =>
+        d == default ? null : d.ToDateTime(TimeOnly.MinValue);
+
+    private static string? Limpar(string? texto) =>
+        string.IsNullOrWhiteSpace(texto) ? null : texto.Trim();
+
+    private static string SemAcento(string valor) =>
+        string.Concat(valor.Normalize(System.Text.NormalizationForm.FormD)
+            .Where(c => CharUnicodeInfo.GetUnicodeCategory(c) != UnicodeCategory.NonSpacingMark))
+            .ToLowerInvariant();
+
+    private string ChaveForm() => JsonSerializer.Serialize(form);
+
+    // ───────────────────────── Carga ─────────────────────────
+
+    protected override async Task OnInitializedAsync()
+    {
+#if DEBUG
+        if (ModoDemo)
+        {
+            PrepararDemo();
+            return;
+        }
+#endif
+        await CarregarAuxiliaresAsync();
+        await CarregarTecnicoLogadoAsync();
+        await CarregarAsync();
+    }
+
+    // Técnico dos serviços = funcionário vinculado ao usuário logado.
+    private async Task CarregarTecnicoLogadoAsync()
+    {
+        try
+        {
+            var usuario = (await AuthProvider.GetAuthenticationStateAsync()).User;
+
+            if (int.TryParse(usuario.FindFirst(ClaimTypes.NameIdentifier)?.Value, out var idUsuario) && idUsuario > 0)
+                funcionarioLogado = await OsRepo.ObterIdFuncionarioDoUsuarioAsync(idUsuario);
+
+            tecnicoLogado = NomeFuncionario(funcionarioLogado);
+        }
+        catch (Exception ex)
+        {
+            Logger.LogWarning(ex, "Não foi possível identificar o técnico logado");
+        }
+    }
+
+    protected override async Task OnParametersSetAsync()
+    {
+        if (NumeroOsRota > 0 && NumeroOsRota != osAtual?.NumeroOs && !carregando)
+            await AbrirOsAsync(NumeroOsRota);
+    }
+
+    private async Task CarregarAuxiliaresAsync()
+    {
+        try
+        {
+            situacoes = (await SituacoesRepo.ListarAsync())?.ToList() ?? [];
+            servicos = (await ServicosRepo.ListarAsync())?.ToList() ?? [];
+            funcionarios = (await FuncionariosRepo.ListarAsync())?.ToList() ?? [];
+            defeitos = (await DefeitosRepo.ListarAsync())?.ToList() ?? [];
+            categorias = (await CategoriasRepo.ListarAsync())?.ToList() ?? [];
+        }
+        catch (Exception ex)
+        {
+            Logger.LogError(ex, "Falha ao carregar cadastros auxiliares da parte técnica");
+            MostrarToast("Não foi possível carregar situações, serviços ou defeitos.", false);
+        }
+    }
+
+    private async Task CarregarAsync()
+    {
+#if DEBUG
+        if (ModoDemo)
+        {
+            todos = ListaDemo();
+            carregando = false;
+            return;
+        }
+#endif
+        carregando = true;
+
+        try
+        {
+            todos = (await OsRepo.ListarAsync())?.ToList() ?? [];
+        }
+        catch (Exception ex)
+        {
+            Logger.LogError(ex, "Falha ao listar ordens de serviço");
+            todos ??= [];
+            MostrarToast("Não foi possível carregar as ordens de serviço.", false);
+        }
+        finally
+        {
+            carregando = false;
+        }
+    }
+
+    private async Task AbrirOsAsync(int numeroOs)
+    {
+        try
+        {
+#if DEBUG
+            var os = ModoDemo ? OsDemo(numeroOs) : await OsRepo.ObterAsync(numeroOs);
+#else
+            var os = await OsRepo.ObterAsync(numeroOs);
+#endif
+
+            if (os is null)
+            {
+                MostrarToast("Ordem de serviço não encontrada.", false);
+                await CarregarAsync();
+                return;
+            }
+
+            osAtual = os;
+            cabecalho = todos?.FirstOrDefault(o => o.NumeroOs == numeroOs) ?? os;
+
+            form = new FormTecnico
+            {
+                NumeroOs = os.NumeroOs,
+                IdSituacaoOs = os.IdSituacaoOS,
+                TemGarantia = os.TemGaratntia,
+                ObservacaoTecnico = os.Observacao,
+                SistemaOperacional = os.SistemaOperacional,
+                VersaoOffice = os.VersaoOffice,
+                OfficeAtivo = os.OfficeAtivo,
+                Senha = os.Senha,
+                TemLacres = os.TemLacres,
+                EquipamentoLiga = os.EquipamentoLiga,
+                Bios = os.Bios,
+
+                    Procedimentos = os.ProcedimentosOs.Select(p => new FormProcedimento
+                    {
+                        IdProcedimento = p.IdProcedimento,
+                        Nome = p.Procedimentos?.Procedimento ?? $"Procedimento #{p.IdProcedimento}",
+                        Posicao = p.Posicao,
+                        HoraFim = p.HoraFim == default ? null : p.HoraFim,
+                        Checagem = p.Checagem,
+                        Observacao = p.Observacao
+                    }).ToList(),
+
+                Servicos = os.ServicoOs.Select(s =>
+                {
+                    var item = new FormServico
+                    {
+                        IdServico = s.IdServico,
+                        Quantidade = s.Quantidade,
+                        ValorUnitario = s.ValorUnitario ?? 0,
+                        Tecnico = s.Tecnico ?? "",
+                        IdFuncionario = s.IdFuncionario,
+                        // HoraFim = s.HoraFim == default ? null : s.HoraFim,
+                        //Checagem = s.Checagem,
+                        //Posicao = s.Posicao,
+                        //Observacao = s.Observacao
+                    };
+
+                    CarregarDesconto(item, s.DescontoPercentual, s.DescontoValor);          // NOVO
+                    return item;
+                }).ToList(),
+
+                Produtos = os.ProdutoOs.Select(p =>
+                {
+                    var item = new FormProduto
+                    {
+                        IdProduto = p.IdProduto,
+                        Nome = p.Produto?.Produto ?? "",
+                        Unidade = p.Produto?.Unidade ?? "",
+                        Quantidade = p.Quantidade,
+                        ValorUnitario = p.ValorUnitario,
+                        Aprovado = string.IsNullOrEmpty(p.Aprovado) ? "APROVADO" : p.Aprovado
+                    };
+
+                    CarregarDesconto(item, p.DescontoPercentual, p.DescontoValor);          // NOVO
+                    return item;
+                }).ToList(),
+
+                // Processador, placa-mãe, memória e HD/SSD saem desta lista em PreencherComponentes();
+                // as demais linhas são preservadas ao salvar.
+                Equipamentos = os.EquipamentoOs.Select(e => new FormEquipamento
+                {
+                    IdProduto = e.IdProduto,
+                    Quantidade = e.Quantidade,
+                    Observacao = e.Observacao,
+                    IdCategoriaProduto = e.Produto?.IdCategoriaProduto ?? 0,
+                    Nome = e.Produto?.Produto ?? ""
+                }).ToList()
+            };
+
+            // Vale a situação GRAVADA (não a escolhida na tela): só fecha depois de salvar.
+            var nomeSituacao = os.SituacaoOs?.SituacaoOs
+                               ?? situacoes.FirstOrDefault(x => x.IdSituacaoOs == os.IdSituacaoOS)?.SituacaoOs;
+            osFechada = OrdemServicoRepository.SituacaoFechada(nomeSituacao);
+            // Sem permissão de alterar a OS técnica, a OS abre só para consulta.
+            somenteLeitura = osFechada || !Pode(ModulosSistema.OsTecnica, Acao.Editar);
+
+            PreencherComponentes();
+#if DEBUG
+            if (ModoDemo) clienteFone = "(45) 99999-0000"; else
+#endif
+            await CarregarFoneAsync(os.IdCliente);
+
+            aba = "atendimento";
+            formOriginal = ChaveForm();
+        }
+        catch (Exception ex)
+        {
+            Logger.LogError(ex, "Falha ao carregar OS {NumeroOs} na parte técnica", numeroOs);
+            osAtual = null;
+            MostrarToast("Não foi possível carregar a ordem de serviço.", false);
+        }
+    }
+
+    private async Task CarregarFoneAsync(int idCliente)
+    {
+        clienteFone = "";
+
+        if (idCliente <= 0) return;
+
+        try
+        {
+            if (await OsRepo.ObterContatoClienteAsync(idCliente) is { } contato)
+                clienteFone = contato.Fone;
+        }
+        catch (Exception ex)
+        {
+            Logger.LogError(ex, "Falha ao carregar contato do cliente {IdCliente}", idCliente);
+            MostrarToast("Não foi possível carregar o telefone do cliente.", false);
+        }
+    }
+
+    private static void CarregarDesconto(FormItem item, decimal percentual, decimal valor)
+    {
+        if (percentual > 0)
+            item.DefinirPercentual(percentual);
+        else if (valor > 0)
+            item.DefinirValor(valor);
+    }
+
+    // ───────────────────────── Sair / trocar de OS ─────────────────────────
+
+    private void TentarVoltar()
+    {
+        if (salvando) return;
+
+        if (ChaveForm() != formOriginal)
+        {
+            confirmandoVoltar = true;
+            return;
+        }
+
+        Voltar();
+    }
+
+    private void CancelarVoltar() => confirmandoVoltar = false;
+
+    private void ConfirmarVoltar()
+    {
+        confirmandoVoltar = false;
+        Voltar();
+    }
+
+    private void Voltar()
+    {
+        osAtual = null;
+        cabecalho = null;
+        consultaProdutosAberta = false;
+        consultaSituacoesAberta = false;
+        consultaServicosAberta = false;
+        consultaProcedimentosAberta = false;
+
+        if (VoltarParaLista)
+        {
+            Nav.NavigateTo("/ordensservico");
+            return;
+        }
+
+        if (NumeroOsRota > 0)
+#if DEBUG
+            Nav.NavigateTo(ModoDemo ? "/ordensservico/tecnica?demo=1" : "/ordensservico/tecnica");
+#else
+            Nav.NavigateTo("/ordensservico/tecnica");
+#endif
+    }
+
+    // ───────────────────────── Componentes do equipamento (equipamentos_os) ─────────────────────────
+
+    // Mesmo critério do ProdutoLookup (CategoriaCorresponde).
+    private string? SlotDaCategoria(int idCategoria)
+    {
+        var nome = categorias.FirstOrDefault(c => c.IdCategoriaProduto == idCategoria)?.CategoriaProduto;
+
+        if (string.IsNullOrWhiteSpace(nome)) return null;
+
+        var n = SemAcento(nome);
+
+        if (n.Contains("processador")) return SlotProcessador;
+        if (n.Contains("placa mae") || n.Contains("placa-mae") || n.Contains("motherboard") || n.Contains("mainboard")) return SlotPlacaMae;
+        if (n.Contains("memoria")) return SlotMemoria;
+        if (n.Contains("hd") || n.Contains("ssd") || n.Contains("armazenamento") || n.Contains("disco") || n.Contains("storage")) return SlotArmazenamento;
+
+        return null;
+    }
+
+    // Distribui as linhas de equipamentos_os nos campos da tela.
+    // Socket fica na observação da placa-mãe, Máx. na da memória e Usado na de cada HD / SSD.
+    private void PreencherComponentes()
+    {
+        foreach (var e in form.Equipamentos)
+        {
+            var slot = SlotDaCategoria(e.IdCategoriaProduto);
+
+            switch (slot)
+            {
+                case SlotProcessador when form.IdProcessador == 0:
+                    form.IdProcessador = e.IdProduto;
+                    break;
+
+                case SlotPlacaMae when form.IdPlacaMae == 0:
+                    form.IdPlacaMae = e.IdProduto;
+                    form.Socket = e.Observacao;
+                    break;
+
+                case SlotMemoria when form.IdMemoria == 0:
+                    form.IdMemoria = e.IdProduto;
+                    form.MemoriaMax = e.Observacao;
+                    break;
+
+                case SlotArmazenamento:
+                    form.Armazenamentos.Add(new FormArmazenamento
+                    {
+                        IdProduto = e.IdProduto,
+                        Nome = e.Nome,
+                        Quantidade = e.Quantidade > 0 ? e.Quantidade : 1,
+                        Usado = e.Observacao
+                    });
+                    break;
+
+                default:
+                    continue; // fica em "outros" e é preservado ao salvar
+            }
+
+            e.Slot = slot;
+        }
+    }
+
+    // Junta os campos da tela com as linhas que não pertencem a nenhum campo.
+    private List<FormEquipamento> MontarEquipamentos()
+    {
+        var lista = form.Equipamentos.Where(e => e.Slot is null).ToList();
+
+        void Adicionar(string slot, int idProduto, string? observacao, bool usarObsOriginal = false)
+        {
+            if (idProduto <= 0) return;
+
+            var original = form.Equipamentos.FirstOrDefault(e => e.Slot == slot && e.IdProduto == idProduto);
+
+            lista.Add(new FormEquipamento
+            {
+                IdProduto = idProduto,
+                Quantidade = original?.Quantidade > 0 ? original.Quantidade : 1,
+                Observacao = usarObsOriginal ? original?.Observacao : observacao,
+                Slot = slot
+            });
+        }
+
+        Adicionar(SlotProcessador, form.IdProcessador, null, usarObsOriginal: true);
+        Adicionar(SlotPlacaMae, form.IdPlacaMae, form.Socket);
+        Adicionar(SlotMemoria, form.IdMemoria, form.MemoriaMax);
+
+        foreach (var hd in form.Armazenamentos)
+        {
+            lista.Add(new FormEquipamento
+            {
+                IdProduto = hd.IdProduto,
+                Quantidade = hd.Quantidade > 0 ? hd.Quantidade : 1,
+                Observacao = hd.Usado,
+                Slot = SlotArmazenamento
+            });
+        }
+
+        return lista;
+    }
+
+    // ───────────────────────── Procedimentos (checklist) ─────────────────────────
+
+    private static void AlterarDataFim(FormProcedimento item, DateTime? data)
+    {
+        item.HoraFim = data is { } d
+            ? d.Date + (item.HoraFim?.TimeOfDay ?? TimeSpan.Zero)
+            : null;
+    }
+
+    private static void AlterarHoraFim(FormProcedimento item, string? texto)
+    {
+        if (!TimeSpan.TryParse(texto, CultureInfo.InvariantCulture, out var hora))
+            return;
+
+        item.HoraFim = (item.HoraFim?.Date ?? DateTime.Today) + hora;
+    }
+
+    // ───────────────────────── Salvar ─────────────────────────
+
+    private string? Validar()
+    {
+        if (osAtual is null) return "Nenhuma OS selecionada.";
+        if (form.IdSituacaoOs <= 0) return "Selecione a situação da OS.";
+
+        if (form.Servicos.FirstOrDefault(s => s.Quantidade <= 0) is { } servicoInvalido)
+            return $"Informe uma quantidade maior que zero para o serviço {NomeServico(servicoInvalido.IdServico)}.";
+
+        if (form.Produtos.FirstOrDefault(p => p.Quantidade <= 0) is { } produtoInvalido)
+            return $"Informe uma quantidade maior que zero para o produto {produtoInvalido.Nome}.";
+
+        if (form.Servicos.Any(s => s.ValorUnitario < 0) || form.Produtos.Any(p => p.ValorUnitario < 0))
+            return "O valor unitário não pode ser negativo.";
+
+        // Data/hora fim do procedimento: >= início do serviço (ou abertura, se não houver início) e <= agora.
+        var limiteInferior = (ParaDateTime(osAtual.DataInicioServico)
+                              ?? ParaDateTime(osAtual.DataAtendimento)
+                              ?? DateTime.MinValue).Date;
+
+        var agora = DateTime.Now;
+
+        foreach (var proc in form.Procedimentos.Where(p => p.HoraFim is not null))
+        {
+            var fim = proc.HoraFim!.Value;
+
+            if (fim.Date < limiteInferior)
+            {
+                aba = "equipamento";
+                return $"O fim do procedimento \"{proc.Nome}\" não pode ser anterior a {limiteInferior:dd/MM/yyyy}.";
+            }
+
+            if (fim > agora)
+            {
+                aba = "equipamento";
+                return $"O fim do procedimento \"{proc.Nome}\" não pode ser posterior à data e hora atuais.";
+            }
+        }
+
+        if (!string.IsNullOrWhiteSpace(form.Socket) && form.IdPlacaMae <= 0)
+        {
+            aba = "equipamento";
+            return "Selecione a placa-mãe para gravar o socket.";
+        }
+
+        if (!string.IsNullOrWhiteSpace(form.MemoriaMax) && form.IdMemoria <= 0)
+        {
+            aba = "equipamento";
+            return "Selecione a memória para gravar o máximo suportado.";
+        }
+
+        if (MontarEquipamentos().GroupBy(e => e.IdProduto).Any(g => g.Count() > 1))
+        {
+            aba = "equipamento";
+            return "O mesmo produto foi escolhido mais de uma vez nos dados do equipamento.";
+        }
+
+        return null;
+    }
+
+    private async Task SalvarAsync()
+    {
+        if (SemPermissao(ModulosSistema.OsTecnica, Acao.Editar)) return;
+        if (salvando || somenteLeitura || osAtual is null) return;
+
+        if (editForm?.EditContext is { } contexto && !contexto.Validate())
+        {
+            MostrarToast("Há campos inválidos. Confira as duas abas.", false);
+            return;
+        }
+
+        if (Validar() is { } erro)
+        {
+            MostrarToast(erro, false);
+            return;
+        }
+
+#if DEBUG
+        if (ModoDemo)
+        {
+            MostrarToast("Modo demonstração: nada foi salvo.", true);
+            return;
+        }
+#endif
+        salvando = true;
+
+        try
+        {
+            var os = osAtual;
+            var numero = os.NumeroOs;
+
+            os.IdSituacaoOS = form.IdSituacaoOs;
+            os.Valor = TotalGeral;
+            os.Observacao = Limpar(form.ObservacaoTecnico) ?? "";
+            os.SistemaOperacional = Limpar(form.SistemaOperacional) ?? "";
+            os.VersaoOffice = Limpar(form.VersaoOffice) ?? "";
+            os.OfficeAtivo = form.OfficeAtivo;
+            os.Senha = Limpar(form.Senha) ?? "";
+            os.TemLacres = form.TemLacres;
+            os.EquipamentoLiga = form.EquipamentoLiga;
+            os.Bios = Limpar(form.Bios) ?? "";
+
+            os.ProcedimentosOs = form.Procedimentos.Select(p => new ProcedimentosOS
+            {
+                NumeroOS = numero,
+                IdProcedimento = p.IdProcedimento,
+                HoraFim = p.HoraFim ?? default,
+                Posicao = Limpar(p.Posicao) ?? "",
+                Checagem = p.Checagem,
+                Observacao = Limpar(p.Observacao) ?? ""
+            }).ToList();
+
+            // DescontoValor = R$ de desconto por unidade; DescontoPercentual só quando o desconto foi digitado em %.
+            os.ServicoOs = form.Servicos.Select(s => new ServicosOS
+            {
+                NumeroOS = numero,
+                IdServico = s.IdServico,
+                Quantidade = s.Quantidade,
+                ValorUnitario = s.ValorUnitario,
+                Tecnico = NomeFuncionario(s.IdFuncionario).ToUpperInvariant(),
+                IdFuncionario = s.IdFuncionario,
+                // HoraFim = s.HoraFim ?? DateTime.Now,
+                //Checagem = s.Checagem,
+                //Posicao = Limpar(s.Posicao) ?? "",
+                //Observacao = Limpar(s.Observacao) ?? "",
+                DescontoPercentual = s.Modo == ModoDesconto.Percentual ? s.DescontoPercentual : 0,   // NOVO
+                DescontoValor = s.DescontoUnitario                                                     // NOVO
+            }).ToList();
+
+            os.ProdutoOs = form.Produtos.Select(p => new ProdutosOS
+            {
+                NumeroOs = numero,
+                IdProduto = p.IdProduto,
+                Quantidade = p.Quantidade,
+                ValorUnitario = p.ValorUnitario,
+                Aprovado = p.Aprovado,
+                DescontoPercentual = p.Modo == ModoDesconto.Percentual ? p.DescontoPercentual : 0,   // NOVO
+                DescontoValor = p.DescontoUnitario                                                     // NOVO
+            }).ToList();
+
+            os.EquipamentoOs = MontarEquipamentos().Select(e => new EquipamentosOS
+            {
+                NumeroOs = numero,
+                IdProduto = e.IdProduto,
+                Quantidade = e.Quantidade,
+                Observacao = Limpar(e.Observacao) ?? ""
+            }).ToList();
+
+            await OsRepo.AtualizarAsync(os);
+
+            MostrarToast($"Parte técnica da OS #{numero} salva com sucesso!", true);
+
+            formOriginal = ChaveForm();
+            Voltar();
+            await CarregarAsync();
+        }
+        catch (InvalidOperationException ex)
+        {
+            MostrarToast(ex.Message, false);
+        }
+        catch (KeyNotFoundException ex)
+        {
+            MostrarToast(ex.Message, false);
+        }
+        catch (PostgresException ex) when (ErroBanco.Mensagem(ex,
+                duplicado: "Há um item repetido na lista (serviço ou produto).",
+                referencia: "A situação ou um dos itens não existe mais no cadastro.") is { } mensagemErro)
+        {
+            MostrarToast(mensagemErro, false);
+        }
+        catch (Exception ex)
+        {
+            Logger.LogError(ex, "Falha ao salvar parte técnica da OS");
+            MostrarToast("Erro ao salvar a parte técnica da OS.", false);
+        }
+        finally
+        {
+            salvando = false;
+        }
+    }
+
+    // ───────────────────────── Consultas (lookups) ─────────────────────────
+
+    private void AbrirConsultaProcessador() => AbrirConsultaProdutos(DestinoProduto.Processador);
+    private void AbrirConsultaPlacaMae() => AbrirConsultaProdutos(DestinoProduto.PlacaMae);
+    private void AbrirConsultaMemoria() => AbrirConsultaProdutos(DestinoProduto.Memoria);
+    private void AbrirConsultaArmazenamento() => AbrirConsultaProdutos(DestinoProduto.Armazenamento);
+    private void AbrirConsultaPecas() => AbrirConsultaProdutos(DestinoProduto.Peca);
+
+    private void AbrirConsultaProdutos(DestinoProduto destino)
+    {
+        if (somenteLeitura) return;
+
+        destinoProduto = destino;
+        consultaProdutosAberta = true;
+    }
+
+    private void FecharConsultaProdutos() => consultaProdutosAberta = false;
+
+    private void SelecionarProduto(ProdutoModel produto)
+    {
+        if (produto is null) return;
+
+        consultaProdutosAberta = false;
+
+        switch (destinoProduto)
+        {
+            case DestinoProduto.Processador:
+                form.IdProcessador = produto.IdProduto;
+                return;
+
+            case DestinoProduto.PlacaMae:
+                form.IdPlacaMae = produto.IdProduto;
+                return;
+
+            case DestinoProduto.Memoria:
+                form.IdMemoria = produto.IdProduto;
+                return;
+
+            case DestinoProduto.Armazenamento:
+                if (form.Armazenamentos.Any(a => a.IdProduto == produto.IdProduto))
+                {
+                    MostrarToast("Este HD / SSD já foi adicionado à OS.", false);
+                    return;
+                }
+
+                form.Armazenamentos.Add(new FormArmazenamento
+                {
+                    IdProduto = produto.IdProduto,
+                    Nome = produto.Produto ?? ""
+                });
+                return;
+        }
+
+        if (form.Produtos.Any(p => p.IdProduto == produto.IdProduto))
+        {
+            MostrarToast("Este produto já foi adicionado à OS.", false);
+            return;
+        }
+
+        form.Produtos.Add(new FormProduto
+        {
+            IdProduto = produto.IdProduto,
+            Nome = produto.Produto ?? "",
+            Unidade = produto.Unidade ?? "",
+            Quantidade = 1,
+            // Preço de venda do cadastro do produto.
+            ValorUnitario = Convert.ToDecimal(produto.PrecoVenda)
+        });
+    }
+
+    private void AbrirConsultaSituacoes()
+    {
+        if (!somenteLeitura) consultaSituacoesAberta = true;
+    }
+
+    private void FecharConsultaSituacoes() => consultaSituacoesAberta = false;
+
+    private void SelecionarSituacao(SituacoesOS situacao)
+    {
+        if (situacao is null) return;
+
+        form.IdSituacaoOs = situacao.IdSituacaoOs;
+        consultaSituacoesAberta = false;
+    }
+
+    private void AbrirConsultaProcedimentos()
+    {
+        if (!somenteLeitura) consultaProcedimentosAberta = true;
+    }
+
+    private void FecharConsultaProcedimentos() => consultaProcedimentosAberta = false;
+
+    private void SelecionarProcedimento(Procedimentos procedimento)
+    {
+        if (procedimento is null) return;
+
+        consultaProcedimentosAberta = false;
+
+        if (form.Procedimentos.Any(p => p.IdProcedimento == procedimento.IdProcedimento))
+        {
+            MostrarToast("Este procedimento já foi adicionado à OS.", false);
+            return;
+        }
+
+        form.Procedimentos.Add(new FormProcedimento
+        {
+            IdProcedimento = procedimento.IdProcedimento,
+            Nome = procedimento.Procedimento ?? "",
+            HoraFim = DateTime.Now
+        });
+    }
+
+    private void AbrirConsultaServicos()
+    {
+        if (!somenteLeitura) consultaServicosAberta = true;
+    }
+
+    private void FecharConsultaServicos() => consultaServicosAberta = false;
+
+    private void SelecionarServico(Servicos servico)
+    {
+        if (servico is null) return;
+
+        consultaServicosAberta = false;
+
+        if (form.Servicos.Any(s => s.IdServico == servico.IdServico))
+        {
+            MostrarToast("Este serviço já foi adicionado à OS.", false);
+            return;
+        }
+
+        if (!servicos.Any(s => s.IdServico == servico.IdServico))
+            servicos.Add(servico);
+
+        if (funcionarioLogado <= 0 || !funcionarios.Any(f => f.IdFuncionario == funcionarioLogado))
+        {
+            MostrarToast("Não foi possível identificar o funcionário vinculado ao usuário logado.", false);
+            return;
+        }
+
+        form.Servicos.Add(new FormServico
+        {
+            IdServico = servico.IdServico,
+            Quantidade = 1,
+            // Valor do cadastro do serviço (como o preço de venda no produto); o técnico pode alterar.
+            ValorUnitario = servico.Valor,
+            Tecnico = tecnicoLogado,
+            IdFuncionario = funcionarioLogado,
+            // HoraFim = DateTime.Now
+        });
+    }
+
+    // ───────────────────────── Toast ─────────────────────────
+
+#if DEBUG
+    // ═════════════ MODO DEMONSTRAÇÃO (só no build Debug) ═════════════
+    // Abre a tela SEM banco, com dados de exemplo:
+    //   /ordensservico/tecnica?demo=1          lista de OS de exemplo
+    //   /ordensservico/tecnica/41120?demo=1    OS aberta
+    //   /ordensservico/tecnica/41125?demo=1    OS em garantia (total geral zerado)
+    //   /ordensservico/tecnica/41090?demo=1    OS fechada (somente consulta)
+    // Nada é gravado. Em Release este bloco não é compilado.
+    [SupplyParameterFromQuery(Name = "demo")] private string? Demo { get; set; }
+
+    private bool ModoDemo => Demo is not null;
+
+    private void PrepararDemo()
+    {
+        tecnicoLogado = "LUCAS COSTA";
+        funcionarioLogado = 137;
+
+        situacoes =
+        [
+            new() { IdSituacaoOs = 2, SituacaoOs = "EM ANALISE" },
+            new() { IdSituacaoOs = 3, SituacaoOs = "AGUARD. PECA" },
+            new() { IdSituacaoOs = 5, SituacaoOs = "ENTREGUE" }
+        ];
+
+        funcionarios =
+        [
+            new() { IdFuncionario = 137, Funcionario = "LUCAS COSTA" }
+        ];
+
+        servicos =
+        [
+            new() { IdServico = 1006, Servico = "FORMATACAO + BACKUP" },
+            new() { IdServico = 1010, Servico = "LIMPEZA INTERNA" }
+        ];
+
+        defeitos =
+        [
+            new() { IdDefeito = 1, Defeito = "NAO LIGA" },
+            new() { IdDefeito = 3, Defeito = "TELA QUEBRADA" }
+        ];
+
+        todos = ListaDemo();
+        carregando = false;
+    }
+
+    private static List<OrdemServicos> ListaDemo() => [OsDemo(41120), OsDemo(41125), OsDemo(41090)];
+
+    private static OrdemServicos OsDemo(int numero)
+    {
+        var fechada = numero == 41090;
+        var garantia = numero == 41125;
+        var idSituacao = fechada ? 5 : 2;
+
+        return new OrdemServicos
+        {
+            NumeroOs = numero,
+            IdCliente = 3421,
+            Cliente = new() { Cliente = "MIRANDA FILSAIME" },
+            IdAparelho = 1,
+            Aparelho = new() { Aparelho = "NOTEBOOK" },
+            IdSituacaoOS = idSituacao,
+            SituacaoOs = new() { IdSituacaoOs = idSituacao, SituacaoOs = fechada ? "ENTREGUE" : "EM ANALISE" },
+            DataAtendimento = DateOnly.FromDateTime(DateTime.Today.AddDays(-3)),
+            Serie = "N",
+            Acessorio = "CARREGADOR",
+            TemGaratntia = garantia,
+            Observacao = fechada ? "SEM CONDICOES DE CONSERTO" : "",
+            SistemaOperacional = "WIN 10",
+            VersaoOffice = "2019",
+            OfficeAtivo = true,
+            Senha = "1234",
+            Bios = "F.12",
+            TemLacres = true,
+            EquipamentoLiga = false,
+            DefeitoOs = [new() { IdDefeito = 1 }, new() { IdDefeito = 3 }],
+            ServicoOs =
+            [
+                new() { IdServico = 1006, Quantidade = 1, ValorUnitario = 80m, Tecnico = "LUCAS COSTA", IdFuncionario = 137, DescontoPercentual = 10m, DescontoValor = 8m },
+                new() { IdServico = 1010, Quantidade = 2, ValorUnitario = 60m, Tecnico = "LUCAS COSTA", IdFuncionario = 137, DescontoValor = 5m }
+            ],
+            ProdutoOs =
+            [
+                new() { IdProduto = 5, Quantidade = 1, ValorUnitario = 220m, Aprovado = "APROVADO", Produto = new() { Produto = "MEMORIA DDR4 8GB", Unidade = "UN" } },
+                new() { IdProduto = 9, Quantidade = 1, ValorUnitario = 190m, Aprovado = "APROVADO", DescontoPercentual = 5m, DescontoValor = 9.5m, Produto = new() { Produto = "SSD 240GB", Unidade = "UN" } }
+            ],
+            EquipamentoOs = [],
+            ProcedimentosOs =
+            [
+                new() { IdProcedimento = 1, Procedimentos = new() { IdProcedimento = 1, Procedimento = "TESTE DE BANCADA" }, Posicao = "1", Checagem = true, HoraFim = DateTime.Now, Observacao = "SEM FALHAS" },
+                new() { IdProcedimento = 2, Procedimentos = new() { IdProcedimento = 2, Procedimento = "LIMPEZA DE CONTATOS" }, Posicao = "2", Checagem = true, HoraFim = DateTime.Now },
+                new() { IdProcedimento = 3, Procedimentos = new() { IdProcedimento = 3, Procedimento = "TESTE DE BATERIA" }, Posicao = "3", Checagem = false }
+            ]
+        };
+    }
+#endif
+
+    // ───────────────────────── Modelos de formulário ─────────────────────────
+
+    private class FormTecnico
+    {
+        public int NumeroOs { get; set; }
+        public int IdSituacaoOs { get; set; }
+        public bool TemGarantia { get; set; }
+
+        [StringLength(150, ErrorMessage = "A observação aceita até 150 caracteres.")]
+        public string? ObservacaoTecnico { get; set; }
+
+        // Dados do equipamento
+        [StringLength(10, ErrorMessage = "Aceita até 10 caracteres.")]
+        public string? SistemaOperacional { get; set; }
+
+        [StringLength(10, ErrorMessage = "Aceita até 10 caracteres.")]
+        public string? VersaoOffice { get; set; }
+
+        public bool OfficeAtivo { get; set; }
+
+        [StringLength(30, ErrorMessage = "Aceita até 30 caracteres.")]
+        public string? Senha { get; set; }
+
+        public bool TemLacres { get; set; }
+        public bool EquipamentoLiga { get; set; }
+
+        [StringLength(15, ErrorMessage = "Aceita até 15 caracteres.")]
+        public string? Bios { get; set; }
+
+        public int IdProcessador { get; set; }
+        public int IdPlacaMae { get; set; }
+        public int IdMemoria { get; set; }
+
+        // Gravados na observação (equipamentos_os.observacao, varchar 150) do componente.
+        [StringLength(150, ErrorMessage = "Aceita até 150 caracteres.")]
+        public string? Socket { get; set; }
+
+        [StringLength(150, ErrorMessage = "Aceita até 150 caracteres.")]
+        public string? MemoriaMax { get; set; }
+
+        public List<FormArmazenamento> Armazenamentos { get; set; } = [];
+        public List<FormProcedimento> Procedimentos { get; set; } = [];
+
+        public List<FormServico> Servicos { get; set; } = [];
+        public List<FormProduto> Produtos { get; set; } = [];
+        public List<FormEquipamento> Equipamentos { get; set; } = [];
+    }
+
+    // Preço e desconto. O desconto incide sobre o VALOR UNITÁRIO e pode ser digitado em % ou em R$:
+    // guarda-se só o último modo digitado e o outro lado é calculado, então mudar quantidade
+    // ou valor unitário nunca deixa % e R$ fora de sincronia.
+    private abstract class FormItem
+    {
+        public int Quantidade { get; set; } = 1;
+        public decimal ValorUnitario { get; set; }
+        public ModoDesconto Modo { get; set; } = ModoDesconto.Percentual;
+        public decimal DescontoPercentual { get; set; }
+        public decimal DescontoFixo { get; set; }
+
+        // R$ de desconto por unidade.
+        public decimal DescontoUnitario => Modo == ModoDesconto.Percentual
+            ? Math.Round(ValorUnitario * DescontoPercentual / 100m, 2)
+            : Math.Min(DescontoFixo, Math.Max(ValorUnitario, 0));
+
+        public decimal PercentualExibido => Modo == ModoDesconto.Percentual
+            ? DescontoPercentual
+            : ValorUnitario > 0 ? Math.Round(DescontoUnitario / ValorUnitario * 100m, 2) : 0;
+
+        public decimal Bruto => Quantidade * ValorUnitario;
+        public decimal DescontoTotal => Quantidade * DescontoUnitario;
+        public decimal Total => Bruto - DescontoTotal;
+
+        public void DefinirPercentual(decimal valor)
+        {
+            Modo = ModoDesconto.Percentual;
+            DescontoPercentual = Math.Clamp(valor, 0, 100);
+        }
+
+        public void DefinirValor(decimal valor)
+        {
+            Modo = ModoDesconto.Valor;
+            DescontoFixo = Math.Max(valor, 0);
+        }
+    }
+
+    private class FormServico : FormItem
+    {
+        public int IdServico { get; set; }
+
+        // Código do funcionário do técnico (0 = usuário sem vínculo em usuarios.id_funcionario).
+        public int IdFuncionario { get; set; }
+
+        [StringLength(30, ErrorMessage = "Aceita até 30 caracteres.")]
+        public string Tecnico { get; set; } = "";
+
+        // Preservados da OS (esta tela não edita): ficam como estavam ao salvar.
+        // public DateTime? HoraFim { get; set; }
+        public bool Checagem { get; set; }
+        public string? Posicao { get; set; } = "";
+        public string? Observacao { get; set; } = "";
+    }
+
+    private class FormProduto : FormItem
+    {
+        public int IdProduto { get; set; }
+        public string Nome { get; set; } = "";
+        public string Unidade { get; set; } = "";
+        public string Aprovado { get; set; } = "APROVADO";
+    }
+
+    private class FormProcedimento
+    {
+        public int IdProcedimento { get; set; }
+        public string Nome { get; set; } = "";
+
+        [StringLength(5, ErrorMessage = "Aceita até 5 caracteres.")]
+        public string? Posicao { get; set; } = "";
+
+        public DateTime? HoraFim { get; set; }
+        public bool Checagem { get; set; }
+
+        [StringLength(150, ErrorMessage = "Aceita até 150 caracteres.")]
+        public string? Observacao { get; set; } = "";
+    }
+
+    private class FormArmazenamento
+    {
+        public int IdProduto { get; set; }
+        public string Nome { get; set; } = "";
+        public int Quantidade { get; set; } = 1;
+
+        [StringLength(150, ErrorMessage = "Aceita até 150 caracteres.")]
+        public string? Usado { get; set; }
+    }
+
+    private class FormEquipamento
+    {
+        public int IdProduto { get; set; }
+        public int Quantidade { get; set; }
+        public string? Observacao { get; set; } = "";
+        public int IdCategoriaProduto { get; set; }
+        public string Nome { get; set; } = "";
+
+        // Campo da tela que absorveu esta linha (null = linha preservada como está).
+        public string? Slot { get; set; }
+    }
+}

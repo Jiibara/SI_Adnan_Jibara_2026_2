@@ -1,0 +1,140 @@
+﻿@namespace SistemaKaneko.Telas
+@inherits LookupBase
+@using SistemaKaneko.Models
+@using SistemaKaneko.Data
+@inject FuncoesFuncionarioRepository FuncoesFuncionarioRepo
+@inject ILogger<FuncaoFuncionarioLookup> Logger
+
+<LookupModal Titulo="Consulta de Funções de Funcionário"
+             Subtitulo="@Subtitulo"
+             OnFechar="Fechar"
+             @bind-Pesquisa="pesquisa"
+             Placeholder="Pesquisar por função ou tipo de CNH..."
+             Itens="@Filtrados"
+             Carregando="@carregando"
+             TextoCarregando="Carregando funções..."
+             TituloVazio="Nenhuma função encontrada">
+    <Acoes>
+        @if (OnClear.HasDelegate)
+        {
+            <button type="button" class="btn-secondary btn-small" @onclick="Limpar">Limpar seleção</button>
+        }
+        @if (PermitirCadastro && Pode(ModulosSistema.FuncoesFuncionario, Acao.Incluir))
+        {
+            <button type="button" class="btn-primary btn-small" @onclick="AbrirCadastro">+ Nova função</button>
+        }
+    </Acoes>
+    <Cabecalho>
+        <tr>
+            <th class="text-right">Cód.</th>
+            <th>Função</th>
+            <th class="text-right">Salário Base</th>
+            <th class="text-center">Tipo CNH</th>
+            <th>Situação</th>
+            <th></th>
+        </tr>
+    </Cabecalho>
+    <Linha Context="f">
+        <tr @key="f.IdFuncaoFuncionario">
+            <td class="text-right mono">@f.IdFuncaoFuncionario</td>
+            <td class="cell-name">@(f.FuncaoFuncionario ?? "—")</td>
+            <td class="text-right mono">@f.SalarioBase.ToString("C2")</td>
+            <td class="text-center">@(string.IsNullOrWhiteSpace(f.TipoCnh) ? "—" : f.TipoCnh)</td>
+            <td><StatusBadge Ativo="@f.Ativo" /></td>
+            <td class="text-right">
+                <button type="button" class="btn-action btn-select"
+                        disabled="@(f.Ativo != true)"
+                        @onclick="() => Selecionar(f)">
+                    Selecionar
+                </button>
+            </td>
+        </tr>
+    </Linha>
+</LookupModal>
+
+@if (cadastrando)
+{
+    <CadastroEmbutido>
+        <FuncoesFuncionarioPagina Embutido="true" OnCadastrado="CadastradoAsync" OnFechado="() => cadastrando = false" />
+    </CadastroEmbutido>
+}
+
+<ToastMessage Message="@MensagemToast" IsError="@(!ToastSucesso)" OnClose="FecharToast" />
+
+@code {
+    [Parameter] public EventCallback<FuncoesFuncionario> OnSelect { get; set; }
+    [Parameter] public EventCallback OnClose { get; set; }
+
+    // Se informado, exibe o botão "Limpar seleção" (para campos opcionais).
+    [Parameter] public EventCallback OnClear { get; set; }
+
+    // Exibe o botão "+ Nova função" (abre o cadastro completo de funções).
+    [Parameter] public bool PermitirCadastro { get; set; } = true;
+
+    [Parameter] public string Subtitulo { get; set; } = "Selecione a função do funcionário";
+
+    private List<FuncoesFuncionario> funcoes = [];
+
+    private string pesquisa = "";
+
+    private bool carregando = true;
+    private bool cadastrando;
+
+    private List<FuncoesFuncionario> Filtrados
+    {
+        get
+        {
+            var f = (pesquisa ?? "").Trim();
+
+            return funcoes
+                .Where(x => f.Length == 0 || $"{x.IdFuncaoFuncionario} {x.FuncaoFuncionario} {x.TipoCnh}"
+                    .Contains(f, StringComparison.OrdinalIgnoreCase))
+                .OrderBy(x => x.FuncaoFuncionario ?? "")
+                .ToList();
+        }
+    }
+
+    protected override async Task OnInitializedAsync() => await CarregarAsync();
+
+    private async Task CarregarAsync()
+    {
+        carregando = true;
+        try
+        {
+            var resultado = await FuncoesFuncionarioRepo.ListarAsync();
+            funcoes = resultado?.ToList() ?? [];
+        }
+        catch (Exception ex)
+        {
+            Logger.LogError(ex, "Falha ao listar funções de funcionário");
+            funcoes = [];
+            MostrarToast("Não foi possível carregar as funções de funcionário.", false);
+        }
+        finally
+        {
+            carregando = false;
+        }
+    }
+
+    private Task Fechar() => OnClose.InvokeAsync();
+
+    private Task Selecionar(FuncoesFuncionario f) => OnSelect.InvokeAsync(f);
+
+    private Task Limpar() => OnClear.InvokeAsync();
+
+    // ===== "+ Nova função": cadastro completo (FuncoesFuncionarioPagina embutida) =====
+
+    private void AbrirCadastro()
+    {
+        if (SemPermissao(ModulosSistema.FuncoesFuncionario, Acao.Incluir)) return;
+        cadastrando = true;
+    }
+
+    private async Task CadastradoAsync(int id)
+    {
+        cadastrando = false;
+        await CarregarAsync();
+        var nova = funcoes.FirstOrDefault(x => x.IdFuncaoFuncionario == id);
+        await SelecionarCadastradoAsync(nova, nova?.Ativo, OnSelect);
+    }
+}

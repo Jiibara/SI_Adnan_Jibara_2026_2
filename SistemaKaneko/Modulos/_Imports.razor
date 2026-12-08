@@ -1,0 +1,28 @@
+﻿@* Telas, consultas e cadastros dos módulos. O _Imports de Components não vale fora dela, por isso
+   as importações (e o [Authorize]) se repetem aqui.
+   Todas as telas ficam no namespace SistemaKaneko.Telas, declarado no topo de cada arquivo (aqui ele
+   ganharia o nome da pasta no fim). Um namespace por pasta (Produtos, Compras, Usuarios...) colidiria
+   com os modelos de mesmo nome. *@
+@namespace SistemaKaneko.Telas
+@using System.Net.Http
+@using System.Net.Http.Json
+@using Microsoft.AspNetCore.Authorization
+@using Microsoft.AspNetCore.Components.Authorization
+@using Microsoft.AspNetCore.Components.Forms
+@using Microsoft.AspNetCore.Components.Routing
+@using Microsoft.AspNetCore.Components.Web
+@using static Microsoft.AspNetCore.Components.Web.RenderMode
+@using Microsoft.AspNetCore.Components.Web.Virtualization
+@using Microsoft.JSInterop
+@using Npgsql
+@using SistemaKaneko
+@using SistemaKaneko.Components
+@using SistemaKaneko.Components.LookUps
+@using SistemaKaneko.Telas
+@using SistemaKaneko.Data
+@using SistemaKaneko.Models
+@using SistemaKaneko.Seguranca
+@using SistemaKaneko.Utils
+@using static SistemaKaneko.Utils.Documentos
+@using static SistemaKaneko.Utils.Texto
+@attribute [Authorize]

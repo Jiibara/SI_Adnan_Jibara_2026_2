@@ -1,0 +1,740 @@
+@namespace SistemaKaneko.Telas
+@page "/usuarios"
+@attribute [Modulo(ModulosSistema.Usuarios)]
+@inherits FormularioBase
+@using System.ComponentModel.DataAnnotations
+@using SistemaKaneko.Components.LookUps
+@inject UsuariosRepository UsuariosRepo
+@inject PermissoesRepository PermissoesRepo
+@inject ILogger<UsuariosPagina> Logger
+
+<PageTitle>Usuários</PageTitle>
+
+<div class="page-container">
+    <PageHeader Title="Usuários"
+                Label="SISTEMA"
+                Description="Usuários do sistema e permissões por tela">
+        <Action>
+            @if (Pode(ModulosSistema.Usuarios, Acao.Incluir))
+            {
+                <button type="button" class="btn-primary" @onclick="Novo">
+                    <span>+</span> Novo Usuário
+                </button>
+            }
+        </Action>
+    </PageHeader>
+
+    <TabelaCadastro Itens="@Filtrados"
+                    @bind-Filtro="filtro"
+                    Placeholder="Pesquisar usuário, e-mail ou funcionário..."
+                    Carregando="@carregando"
+                    TextoCarregando="Carregando usuários..."
+                    TituloVazio="Nenhum usuário encontrado"
+                    DescricaoVazio="Cadastre um novo usuário ou altere sua pesquisa.">
+        <Cabecalho>
+            <tr>
+                <th class="text-right">Cód.</th>
+                <th>Usuário</th>
+                <th>E-mail</th>
+                <th>Funcionário</th>
+                <th>Situação</th>
+                <th class="text-right">Ações</th>
+            </tr>
+        </Cabecalho>
+        <Linha Context="u">
+            <tr @key="u.IdUsuario">
+                <td class="text-right mono">@u.IdUsuario</td>
+                <td class="cell-name">@u.Usuario</td>
+                <td>@u.Email</td>
+                <td>@(u.Funcionario?.Funcionario ?? "—")</td>
+                <td><StatusBadge Ativo="@u.Ativo" /></td>
+                <td>
+                    <ActionButtons OnEdit="@(() => EditarAsync(u))"
+                                   PodeEditar="@Pode(ModulosSistema.Usuarios, Acao.Editar)">
+                        <AdditionalActions>
+                            <button type="button" class="btn-action btn-edit" title="Histórico de alterações"
+                                    @onclick="@(() => AbrirHistoricoAsync(u))">
+                                Histórico
+                            </button>
+                        </AdditionalActions>
+                    </ActionButtons>
+                </td>
+            </tr>
+        </Linha>
+        <Rodape>
+            <span>Total de usuários: <strong>@(todos?.Count ?? 0)</strong></span>
+        </Rodape>
+    </TabelaCadastro>
+</div>
+
+@if (mostrandoForm)
+{
+    <EditForm @ref="editForm" Model="form" OnValidSubmit="SalvarAsync">
+        <DataAnnotationsValidator />
+        <ModalKeys OnEscape="TentarFechar" OnEnter="SalvarAsync" />
+        <ModalShell Title="@(form.IdUsuario == 0 ? "Novo Usuário" : "Editar Usuário")"
+                    ModalClass="modal-wide"
+                    OnRequestClose="TentarFechar">
+            <HeaderContent>
+                <div class="modal-header-status">
+                    <span class="modal-badge @(form.IdUsuario == 0 ? "badge-new" : "badge-edit")">
+                        @(form.IdUsuario == 0 ? "INSERIR" : "ALTERAR")
+                    </span>
+                    <label class="modal-header-active">
+                        <InputCheckbox @bind-Value="form.Ativo" />
+                        <span>Ativo</span>
+                    </label>
+                </div>
+            </HeaderContent>
+            <ChildContent>
+                <div class="form-section">
+                    <div class="form-grid" style="--cols: 80px minmax(180px, 1fr) minmax(240px, 1.5fr)">
+                        <div class="field">
+                            <label>Código</label>
+                            <InputNumero TValue="int" class="form-input readonly-field" style="text-align: right;" @bind-Value="form.IdUsuario" readonly />
+                        </div>
+                        <div class="field">
+                            <label>Usuário <span>*</span></label>
+                            <InputText class="form-input" @bind-Value="form.Usuario" maxlength="30" autocomplete="off" />
+                            <ValidationMessage For="@(() => form.Usuario)" />
+                        </div>
+                        <div class="field">
+                            <label>E-mail <span>*</span></label>
+                            <InputText class="form-input" @bind-Value="form.Email" maxlength="50" autocomplete="off" />
+                            <ValidationMessage For="@(() => form.Email)" />
+                        </div>
+                    </div>
+
+                    <div class="form-grid" style="--cols: minmax(240px, 1.4fr) minmax(160px, 1fr) minmax(160px, 1fr)">
+                        <div class="field">
+                            <label>Funcionário</label>
+                            <FuncionarioField Value="@(form.IdFuncionario ?? 0)" OnSearch="AbrirConsultaFuncionarios" />
+                        </div>
+                        <div class="field">
+                            <label>@(form.IdUsuario == 0 ? "Senha" : "Nova senha") @if (form.IdUsuario == 0) { <span>*</span> }</label>
+                            <CampoSenha @bind-Value="form.Senha" autocomplete="new-password"
+                                       placeholder="@(form.IdUsuario == 0 ? "" : "Deixe em branco para manter")" />
+                            <ValidationMessage For="@(() => form.Senha)" />
+                        </div>
+                        <div class="field">
+                            <label>Confirmar senha @if (form.IdUsuario == 0) { <span>*</span> }</label>
+                            <CampoSenha @bind-Value="form.ConfirmarSenha" autocomplete="new-password" />
+                            <ValidationMessage For="@(() => form.ConfirmarSenha)" />
+                        </div>
+                    </div>
+
+                    <h3 class="form-section-title">Permissões</h3>
+
+                    @if (linhas.Count > 0)
+                    {
+                        <div class="form-grid" style="--cols: minmax(260px, 1fr) 2fr; align-items: end;">
+                            <div class="field">
+                                <label>Preencher a partir de</label>
+                                <select @key="versaoSeletor" class="form-input" @onchange="AplicarModeloAsync">
+                                    <option value="">Selecione um perfil ou usuário...</option>
+                                    <optgroup label="Perfis prontos">
+                                        @for (var i = 0; i < PerfisPermissao.Lista.Count; i++)
+                                        {
+                                            <option value="@($"perfil:{i}")">@PerfisPermissao.Lista[i].Nome</option>
+                                        }
+                                    </optgroup>
+                                    @if (OutrosUsuarios.Any())
+                                    {
+                                        <optgroup label="Copiar de outro usuário">
+                                            @foreach (var outro in OutrosUsuarios)
+                                            {
+                                                <option value="@($"usuario:{outro.IdUsuario}")">@outro.Usuario</option>
+                                            }
+                                        </optgroup>
+                                    }
+                                    <option value="limpar">Desmarcar tudo</option>
+                                </select>
+                            </div>
+                            <div class="os-hint" style="margin-bottom: 8px; color: #64748b; font-size: 0.85rem;">
+                                @(string.IsNullOrEmpty(descricaoModelo)
+                                    ? "Substitui as marcações abaixo; depois é possível ajustar tela por tela."
+                                    : descricaoModelo)
+                            </div>
+                        </div>
+                    }
+
+                    @if (linhas.Count == 0)
+                    {
+                        <EmptyState Compact="true"
+                                    Title="Nenhum módulo cadastrado"
+                                    Description="A tabela de módulos é preenchida quando o sistema inicia. Reinicie o sistema e tente de novo." />
+                    }
+                    else
+                    {
+                        <div class="installments-table-wrapper">
+                            <table class="data-table">
+                                <thead>
+                                    <tr>
+                                        <th>Tela</th>
+                                        @foreach (var acao in Acoes)
+                                        {
+                                            <th style="text-align: center;">@RotuloAcao(acao)</th>
+                                        }
+                                        <th style="text-align: center;">Todas</th>
+                                    </tr>
+                                </thead>
+                                <tbody>
+                                    @foreach (var grupo in linhas.GroupBy(l => l.Info.Grupo))
+                                    {
+                                        <tr @key="grupo.Key" style="background: #f8fafc;">
+                                            <td><strong>@grupo.Key</strong></td>
+                                            <td colspan="@Acoes.Length"></td>
+                                            <td style="text-align: center;">
+                                                <input type="checkbox" title="Marcar/desmarcar todas as telas do grupo"
+                                                       checked="@grupo.All(l => l.Completa)"
+                                                       @onchange="@(e => MarcarGrupo(grupo.Key, e.Value is true))" />
+                                            </td>
+                                        </tr>
+                                        @foreach (var l in grupo)
+                                        {
+                                            <tr @key="l.Info.Nome">
+                                                <td style="padding-left: 28px;">@l.Info.Rotulo</td>
+                                                @foreach (var acao in Acoes)
+                                                {
+                                                    var habilitada = acao != Acao.Cancelar || l.Info.TemCancelar;
+                                                    <td style="text-align: center;">
+                                                        @if (habilitada)
+                                                        {
+                                                            <input type="checkbox"
+                                                                   checked="@l.Tem(acao)"
+                                                                   @onchange="@(e => l.Definir(acao, e.Value is true))" />
+                                                        }
+                                                        else
+                                                        {
+                                                            <span style="color: #cbd5e1;">—</span>
+                                                        }
+                                                    </td>
+                                                }
+                                                <td style="text-align: center;">
+                                                    <input type="checkbox" title="Marcar/desmarcar todas as ações da tela"
+                                                           checked="@l.Completa"
+                                                           @onchange="@(e => l.DefinirTodas(e.Value is true))" />
+                                                </td>
+                                            </tr>
+                                        }
+                                    }
+                                </tbody>
+                            </table>
+                        </div>
+                    }
+                </div>
+            </ChildContent>
+            <FooterContent>
+                <button type="button" class="btn-secondary" @onclick="TentarFechar" disabled="@salvando">Cancelar</button>
+                <button type="submit" class="btn-primary" disabled="@salvando">
+                    @(salvando ? "Salvando..." : form.IdUsuario == 0 ? "Cadastrar" : "Salvar alterações")
+                </button>
+            </FooterContent>
+        </ModalShell>
+    </EditForm>
+}
+
+@if (consultaFuncionariosAberta)
+{
+    <FuncionarioLookup OnSelect="SelecionarFuncionario"
+                       OnClose="FecharConsultaFuncionarios"
+                       OnClear="LimparFuncionario"
+                       Subtitulo="Selecione o funcionário vinculado ao usuário" />
+}
+
+@if (historicoDe is not null)
+{
+    <ModalKeys OnEscape="FecharHistorico" />
+    <ModalShell Title="@($"Histórico de {historicoDe.Usuario}")"
+                ModalClass="modal-wide"
+                OnRequestClose="FecharHistorico">
+        <ChildContent>
+            @if (historico is null && !historicoInstalado)
+            {
+                <EmptyState Compact="true" Icon="!"
+                            Title="Histórico não instalado"
+                            Description="Rode o script scripts/historico-permissoes.sql no banco para começar a registrar as alterações." />
+            }
+            else if (historico is null)
+            {
+                <EmptyState Compact="true" Title="Carregando histórico..." />
+            }
+            else if (historico.Count == 0)
+            {
+                <EmptyState Compact="true"
+                            Title="Nenhuma alteração registrada"
+                            Description="As alterações passam a ser registradas a partir da instalação do histórico." />
+            }
+            else
+            {
+                <div class="installments-table-wrapper">
+                    <table class="data-table">
+                        <thead>
+                            <tr>
+                                <th>Data</th>
+                                <th>Por</th>
+                                <th>Tipo</th>
+                                <th>Alterações</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            @foreach (var h in historico)
+                            {
+                                <tr @key="h.IdHistorico">
+                                    <td class="mono" style="white-space: nowrap; vertical-align: top;">@h.DataCriacao.ToString("dd/MM/yyyy HH:mm", Br)</td>
+                                    <td style="vertical-align: top;">@(h.Autor ?? "—")</td>
+                                    <td style="vertical-align: top;">@RotuloHistorico(h.Acao)</td>
+                                    <td style="white-space: pre-line;">@h.Alteracoes</td>
+                                </tr>
+                            }
+                        </tbody>
+                    </table>
+                </div>
+            }
+        </ChildContent>
+        <FooterContent>
+            <button type="button" class="btn-secondary" @onclick="FecharHistorico">Fechar</button>
+        </FooterContent>
+    </ModalShell>
+}
+
+<ConfirmarDescarte Visivel="ConfirmandoDescarte" OnContinuar="ContinuarEditando" OnDescartar="DescartarAlteracoes" />
+
+<ToastMessage Message="@MensagemToast"
+              IsError="@(!ToastSucesso)"
+              OnClose="FecharToast" />
+
+@code {
+    private static readonly Acao[] Acoes = [Acao.Pesquisar, Acao.Incluir, Acao.Editar, Acao.Deletar, Acao.Cancelar];
+
+    private List<Usuarios>? todos;
+    private List<Modulos> modulos = [];
+    private List<LinhaPermissao> linhas = [];
+    private FormUsuario form = new();
+    private EditForm? editForm;
+
+    private string filtro = "";
+
+    private bool carregando = true;
+    private bool mostrandoForm;
+    private bool consultaFuncionariosAberta;
+    private bool salvando;
+
+    // Muda a cada aplicação: recria o <select>, que volta para "Selecione..." (permite aplicar o mesmo de novo).
+    private int versaoSeletor;
+    private string descricaoModelo = "";
+
+    private Usuarios? historicoDe;
+    private List<HistoricoPermissoes>? historico;
+    private bool historicoInstalado = true;
+
+    private IEnumerable<Usuarios> OutrosUsuarios =>
+        (todos ?? []).Where(u => u.IdUsuario != form.IdUsuario);
+
+    private List<Usuarios> Filtrados
+    {
+        get
+        {
+            if (todos is null) return [];
+            var f = (filtro ?? "").Trim();
+            if (f.Length == 0) return todos;
+            return todos.Where(u => $"{u.IdUsuario} {u.Usuario} {u.Email} {u.Funcionario?.Funcionario}"
+                .Contains(f, StringComparison.OrdinalIgnoreCase)).ToList();
+        }
+    }
+
+    protected override async Task OnInitializedAsync() => await CarregarAsync();
+
+    private async Task CarregarAsync()
+    {
+        carregando = true;
+        try
+        {
+            todos = await UsuariosRepo.ListarAsync();
+            modulos = await PermissoesRepo.ListarModulosAsync();
+        }
+        catch (Exception ex)
+        {
+            Logger.LogError(ex, "Falha ao listar usuários");
+            todos ??= [];
+            MostrarToast("Não foi possível carregar os usuários.", false);
+        }
+        finally
+        {
+            carregando = false;
+        }
+    }
+
+    // ===== Formulário =====
+
+    private void Novo()
+    {
+        if (SemPermissao(ModulosSistema.Usuarios, Acao.Incluir)) return;
+
+        form = new FormUsuario();
+        linhas = MontarLinhas([]);
+        descricaoModelo = "";
+        MarcarComoOriginal(ChaveForm());
+        mostrandoForm = true;
+    }
+
+    private async Task EditarAsync(Usuarios u)
+    {
+        if (SemPermissao(ModulosSistema.Usuarios, Acao.Editar)) return;
+
+        try
+        {
+            var permissoes = await PermissoesRepo.ListarDoUsuarioAsync(u.IdUsuario);
+
+            form = new FormUsuario
+            {
+                IdUsuario = u.IdUsuario,
+                Usuario = u.Usuario,
+                Email = u.Email,
+                IdFuncionario = u.IdFuncionario,
+                Ativo = u.Ativo == true
+            };
+            linhas = MontarLinhas(permissoes);
+            descricaoModelo = "";
+
+            MarcarComoOriginal(ChaveForm());
+            mostrandoForm = true;
+        }
+        catch (Exception ex)
+        {
+            Logger.LogError(ex, "Falha ao carregar as permissões do usuário {Id}", u.IdUsuario);
+            MostrarToast("Não foi possível carregar as permissões do usuário.", false);
+        }
+    }
+
+    // Uma linha por módulo do catálogo que existe na tabela modulos, na ordem do catálogo.
+    private List<LinhaPermissao> MontarLinhas(List<PermissoesUsuario> atuais)
+    {
+        var lista = new List<LinhaPermissao>();
+
+        foreach (var info in ModulosSistema.Todos)
+        {
+            var modulo = modulos.FirstOrDefault(m => m.Modulo == info.Nome);
+            if (modulo is null) continue;
+
+            var p = atuais.FirstOrDefault(x => x.IdModulo == modulo.IdModulo);
+            lista.Add(new LinhaPermissao(info, modulo.IdModulo)
+            {
+                Pesquisar = p?.PodePesquisar ?? false,
+                Incluir = p?.PodeIncluir ?? false,
+                Editar = p?.PodeEditar ?? false,
+                Deletar = p?.PodeDeletar ?? false,
+                Cancelar = info.TemCancelar && (p?.PodeCancelar ?? false)
+            });
+        }
+
+        return lista;
+    }
+
+    // ===== Preencher a matriz com um perfil pronto ou com as permissões de outro usuário =====
+
+    private async Task AplicarModeloAsync(ChangeEventArgs e)
+    {
+        var valor = e.Value?.ToString() ?? "";
+
+        try
+        {
+            if (valor == "limpar")
+            {
+                foreach (var l in linhas) l.DefinirTodas(false);
+                descricaoModelo = "Todas as permissões foram desmarcadas.";
+            }
+            else if (valor.StartsWith("perfil:") && int.TryParse(valor["perfil:".Length..], out var i)
+                     && i >= 0 && i < PerfisPermissao.Lista.Count)
+            {
+                var perfil = PerfisPermissao.Lista[i];
+                foreach (var l in linhas)
+                {
+                    l.DefinirTodas(false);
+                    foreach (var acao in perfil.AcoesDe(l.Info)) l.Definir(acao, true);
+                }
+                descricaoModelo = $"Perfil \"{perfil.Nome}\" aplicado: {perfil.Descricao}.";
+            }
+            else if (valor.StartsWith("usuario:") && int.TryParse(valor["usuario:".Length..], out var id))
+            {
+                var permissoes = await PermissoesRepo.ListarDoUsuarioAsync(id);
+                var copiadas = MontarLinhas(permissoes);
+                foreach (var l in linhas)
+                {
+                    var origem = copiadas.FirstOrDefault(c => c.IdModulo == l.IdModulo);
+                    l.DefinirTodas(false);
+                    if (origem is null) continue;
+                    foreach (var acao in Acoes.Where(origem.Tem)) l.Definir(acao, true);
+                }
+                var nome = todos?.FirstOrDefault(u => u.IdUsuario == id)?.Usuario ?? $"#{id}";
+                descricaoModelo = $"Permissões copiadas de \"{nome}\".";
+            }
+        }
+        catch (Exception ex)
+        {
+            Logger.LogError(ex, "Falha ao aplicar o modelo de permissões {Valor}", valor);
+            MostrarToast("Não foi possível aplicar o modelo de permissões.", false);
+        }
+        finally
+        {
+            versaoSeletor++;
+        }
+    }
+
+    // ===== Histórico =====
+
+    private async Task AbrirHistoricoAsync(Usuarios u)
+    {
+        if (SemPermissao(ModulosSistema.Usuarios, Acao.Pesquisar)) return;
+
+        historicoDe = u;
+        historico = null;
+        historicoInstalado = true;
+
+        try
+        {
+            historico = await PermissoesRepo.ListarHistoricoAsync(u.IdUsuario);
+            historicoInstalado = historico is not null;
+        }
+        catch (Exception ex)
+        {
+            Logger.LogError(ex, "Falha ao carregar o histórico do usuário {Id}", u.IdUsuario);
+            historicoDe = null;
+            MostrarToast("Não foi possível carregar o histórico.", false);
+        }
+    }
+
+    private void FecharHistorico()
+    {
+        historicoDe = null;
+        historico = null;
+    }
+
+    private static string RotuloHistorico(string acao) => acao switch
+    {
+        "CADASTRO" => "Cadastro",
+        "ALTERACAO" => "Alteração",
+        "SENHA" => "Senha",
+        _ => acao
+    };
+
+    private void MarcarGrupo(string grupo, bool marcar)
+    {
+        foreach (var l in linhas.Where(l => l.Info.Grupo == grupo))
+            l.DefinirTodas(marcar);
+    }
+
+    private string ChaveForm() =>
+        $"{form.Usuario}|{form.Email}|{form.IdFuncionario}|{form.Ativo}|{form.Senha}|{form.ConfirmarSenha}|" +
+        string.Join(";", linhas.Select(l => l.Chave));
+
+    private void TentarFechar()
+    {
+        if (salvando) return;
+        FecharComConfirmacao(ChaveForm(), FecharModal);
+    }
+
+    private void FecharModal()
+    {
+        mostrandoForm = false;
+        consultaFuncionariosAberta = false;
+    }
+
+    private async Task SalvarAsync()
+    {
+        if (salvando) return;
+
+        var cadastro = form.IdUsuario == 0;
+        if (SemPermissao(ModulosSistema.Usuarios, cadastro ? Acao.Incluir : Acao.Editar)) return;
+
+        if (editForm?.EditContext is { } contexto && !contexto.Validate()) return;
+
+        var senha = form.Senha ?? "";
+        if (cadastro && senha.Length == 0)
+        {
+            MostrarToast("Informe a senha do novo usuário.", false);
+            return;
+        }
+
+        if (senha.Length > 0 &&
+            (senha.Length < UsuariosRepository.SenhaMinimo || senha.Length > UsuariosRepository.SenhaMaximo))
+        {
+            MostrarToast($"A senha deve ter entre {UsuariosRepository.SenhaMinimo} e {UsuariosRepository.SenhaMaximo} caracteres.", false);
+            return;
+        }
+
+        if (senha.Length > 0 && senha != form.ConfirmarSenha)
+        {
+            MostrarToast("A confirmação não confere com a senha.", false);
+            return;
+        }
+
+        salvando = true;
+
+        try
+        {
+            var u = new Usuarios
+            {
+                IdUsuario = form.IdUsuario,
+                Usuario = form.Usuario,
+                Email = form.Email,
+                IdFuncionario = form.IdFuncionario,
+                Ativo = form.Ativo
+            };
+
+            var permissoes = linhas.Select(l => new PermissoesUsuario
+            {
+                IdModulo = l.IdModulo,
+                PodePesquisar = l.Pesquisar,
+                PodeIncluir = l.Incluir,
+                PodeEditar = l.Editar,
+                PodeDeletar = l.Deletar,
+                PodeCancelar = l.Cancelar
+            }).ToList();
+
+            if (cadastro)
+                await UsuariosRepo.InserirAsync(u, senha, permissoes);
+            else
+                await UsuariosRepo.AtualizarAsync(u, senha.Length > 0 ? senha : null, permissoes);
+
+            // Alterou as próprias permissões: o menu e os botões passam a refletir a mudança agora.
+            if (u.IdUsuario == Permissoes.IdUsuario)
+                await Permissoes.RecarregarAsync();
+
+            FecharModal();
+
+            MostrarToast(
+                cadastro
+                    ? $"Usuário \"{u.Usuario}\" cadastrado com sucesso!"
+                    : $"Usuário \"{u.Usuario}\" atualizado com sucesso!",
+                true);
+
+            await CarregarAsync();
+        }
+        catch (PostgresException ex) when (ErroBanco.Mensagem(ex,
+                duplicado: ex.ConstraintName switch { "usuarios_usuario_key" => "Já existe um usuário com esse login.", "usuarios_email_key" => "Já existe um usuário com esse e-mail.", _ => "Já existe um usuário cadastrado com esses dados." },
+                tamanho: "O usuário ou o e-mail excede o limite de caracteres permitido.",
+                referencia: "O funcionário selecionado não existe mais. Selecione outro.") is { } mensagemErro)
+        {
+            MostrarToast(mensagemErro, false);
+        }
+        catch (InvalidOperationException ex)
+        {
+            MostrarToast(ex.Message, false);
+        }
+        catch (Exception ex)
+        {
+            Logger.LogError(ex, "Falha ao salvar usuário");
+            MostrarToast("Não foi possível salvar o usuário. Verifique os dados e tente novamente.", false);
+        }
+        finally
+        {
+            salvando = false;
+        }
+    }
+
+    // ===== Funcionário =====
+
+    private void AbrirConsultaFuncionarios() => consultaFuncionariosAberta = true;
+
+    private void FecharConsultaFuncionarios() => consultaFuncionariosAberta = false;
+
+    private void SelecionarFuncionario(Funcionarios f)
+    {
+        if (f is null) return;
+        form.IdFuncionario = f.IdFuncionario;
+        consultaFuncionariosAberta = false;
+    }
+
+    private void LimparFuncionario()
+    {
+        form.IdFuncionario = null;
+        consultaFuncionariosAberta = false;
+    }
+
+    private static string RotuloAcao(Acao acao) => acao switch
+    {
+        Acao.Pesquisar => "Pesquisar",
+        Acao.Incluir => "Incluir",
+        Acao.Editar => "Editar",
+        Acao.Deletar => "Excluir",
+        Acao.Cancelar => "Cancelar",
+        _ => acao.ToString()
+    };
+
+    private sealed class LinhaPermissao(ModuloInfo info, int idModulo)
+    {
+        public ModuloInfo Info { get; } = info;
+        public int IdModulo { get; } = idModulo;
+
+        public bool Pesquisar { get; set; }
+        public bool Incluir { get; set; }
+        public bool Editar { get; set; }
+        public bool Deletar { get; set; }
+        public bool Cancelar { get; set; }
+
+        public bool Completa =>
+            Pesquisar && Incluir && Editar && Deletar && (Cancelar || !Info.TemCancelar);
+
+        public string Chave => $"{IdModulo}:{Pesquisar}{Incluir}{Editar}{Deletar}{Cancelar}";
+
+        public bool Tem(Acao acao) => acao switch
+        {
+            Acao.Pesquisar => Pesquisar,
+            Acao.Incluir => Incluir,
+            Acao.Editar => Editar,
+            Acao.Deletar => Deletar,
+            Acao.Cancelar => Cancelar,
+            _ => false
+        };
+
+        // Marcar qualquer ação marca Pesquisar (sem abrir a tela não há o que incluir/editar);
+        // desmarcar Pesquisar desmarca a linha inteira.
+        public void Definir(Acao acao, bool valor)
+        {
+            switch (acao)
+            {
+                case Acao.Pesquisar:
+                    if (valor) Pesquisar = true;
+                    else DefinirTodas(false);
+                    return;
+                case Acao.Incluir: Incluir = valor; break;
+                case Acao.Editar: Editar = valor; break;
+                case Acao.Deletar: Deletar = valor; break;
+                case Acao.Cancelar: Cancelar = valor && Info.TemCancelar; break;
+            }
+
+            if (valor) Pesquisar = true;
+        }
+
+        public void DefinirTodas(bool valor)
+        {
+            Pesquisar = Incluir = Editar = Deletar = valor;
+            Cancelar = valor && Info.TemCancelar;
+        }
+    }
+
+    private class FormUsuario
+    {
+        public int IdUsuario { get; set; }
+
+        [Required(ErrorMessage = "Informe o usuário.")]
+        [StringLength(30, ErrorMessage = "O usuário aceita até 30 caracteres.")]
+        [RegularExpression(@"^\s*\S+\s*$", ErrorMessage = "O usuário não pode ter espaços.")]
+        public string Usuario { get; set; } = "";
+
+        [Required(ErrorMessage = "Informe o e-mail.")]
+        [StringLength(50, ErrorMessage = "O e-mail aceita até 50 caracteres.")]
+        [EmailAddress(ErrorMessage = "Informe um e-mail válido.")]
+        public string Email { get; set; } = "";
+
+        public int? IdFuncionario { get; set; }
+
+        // Tamanho conferido em SalvarAsync: vazio é válido na edição (mantém a senha atual).
+        public string? Senha { get; set; }
+
+        public string? ConfirmarSenha { get; set; }
+
+        public bool Ativo { get; set; } = true;
+    }
+}

@@ -1,0 +1,127 @@
+﻿@namespace SistemaKaneko.Telas
+@inherits LookupBase
+@using SistemaKaneko.Models
+@using SistemaKaneko.Data
+@inject MarcasRepository MarcasRepo
+@inject ILogger<MarcaLookup> Logger
+
+<LookupModal Titulo="Consulta de Marcas"
+             Subtitulo="@Subtitulo"
+             OnFechar="Fechar"
+             @bind-Pesquisa="pesquisa"
+             Placeholder="Pesquisar marca..."
+             Itens="@Filtrados"
+             Carregando="@carregando"
+             TextoCarregando="Carregando Marcas..."
+             TituloVazio="Nenhuma marca encontrada">
+    <Acoes>
+        @if (PermitirCadastro && Pode(ModulosSistema.Marcas, Acao.Incluir))
+        {
+            <button type="button" class="btn-primary btn-small" @onclick="AbrirCadastro">+ Nova marca</button>
+        }
+    </Acoes>
+    <Cabecalho>
+        <tr>
+            <th class="text-right">Cód.</th>
+            <th>Marca</th>
+            <th>Situação</th>
+            <th></th>
+        </tr>
+    </Cabecalho>
+    <Linha Context="m">
+        <tr @key="m.IdMarca">
+            <td class="text-right mono">@m.IdMarca</td>
+            <td class="cell-name">@(m.Marca ?? "—")</td>
+            <td><StatusBadge Ativo="@m.Ativo" /></td>
+            <td class="text-right">
+                <button type="button" class="btn-action btn-select"
+                        disabled="@(m.Ativo != true)"
+                        @onclick="() => Selecionar(m)">
+                    Selecionar
+                </button>
+            </td>
+        </tr>
+    </Linha>
+</LookupModal>
+
+@if (cadastrando)
+{
+    <CadastroEmbutido>
+        <MarcasPagina Embutido="true" OnCadastrado="CadastradoAsync" OnFechado="() => cadastrando = false" />
+    </CadastroEmbutido>
+}
+
+<ToastMessage Message="@MensagemToast" IsError="@(!ToastSucesso)" OnClose="FecharToast" />
+
+@code {
+    [Parameter] public EventCallback<Marcas> OnSelect { get; set; }
+    [Parameter] public EventCallback OnClose { get; set; }
+
+    // Exibe o botão "+ Nova marca" (abre o cadastro completo de marcas).
+    [Parameter] public bool PermitirCadastro { get; set; } = true;
+
+    [Parameter] public string Subtitulo { get; set; } = "Selecione a marca";
+
+    private List<Marcas> marcas = [];
+
+    private string pesquisa = "";
+
+    private bool carregando = true;
+    private bool cadastrando;
+
+    private List<Marcas> Filtrados
+    {
+        get
+        {
+            var f = (pesquisa ?? "").Trim();
+
+            return marcas
+                .Where(m => f.Length == 0 || $"{m.IdMarca} {m.Marca}"
+                    .Contains(f, StringComparison.OrdinalIgnoreCase))
+                .OrderBy(m => m.Marca ?? "")
+                .ToList();
+        }
+    }
+
+    protected override async Task OnInitializedAsync() => await CarregarAsync();
+
+    private async Task CarregarAsync()
+    {
+        carregando = true;
+        try
+        {
+            var resultado = await MarcasRepo.ListarAsync();
+            marcas = resultado?.ToList() ?? [];
+        }
+        catch (Exception ex)
+        {
+            Logger.LogError(ex, "Falha ao listar Marcas");
+            marcas = [];
+            MostrarToast("Não foi possível carregar as marcas.", false);
+        }
+        finally
+        {
+            carregando = false;
+        }
+    }
+
+    private Task Fechar() => OnClose.InvokeAsync();
+
+    private Task Selecionar(Marcas p) => OnSelect.InvokeAsync(p);
+
+    // ===== "+ Nova marca": cadastro completo (MarcasPagina embutida) =====
+
+    private void AbrirCadastro()
+    {
+        if (SemPermissao(ModulosSistema.Marcas, Acao.Incluir)) return;
+        cadastrando = true;
+    }
+
+    private async Task CadastradoAsync(int id)
+    {
+        cadastrando = false;
+        await CarregarAsync();
+        var nova = marcas.FirstOrDefault(m => m.IdMarca == id);
+        await SelecionarCadastradoAsync(nova, nova?.Ativo, OnSelect);
+    }
+}

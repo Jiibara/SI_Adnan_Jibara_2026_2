@@ -1,0 +1,169 @@
+﻿@namespace SistemaKaneko.Telas
+@inherits LookupBase
+@using System.Text
+@using SistemaKaneko.Models
+@using SistemaKaneko.Data
+@inject FuncionariosRepository FuncionariosRepo
+@inject FuncoesFuncionarioRepository FuncoesRepo
+@inject CidadesRepository CidadesRepo
+@inject ILogger<FuncionarioLookup> Logger
+
+<LookupModal Titulo="Consulta de Funcionarios"
+             Subtitulo="@Subtitulo"
+             OnFechar="Fechar"
+             @bind-Pesquisa="pesquisa"
+             Placeholder="Pesquisar funcionario, CPF/CNPJ ou função"
+             Itens="@Filtrados"
+             Carregando="@carregando"
+             TextoCarregando="Carregando Funcionarios..."
+             TituloVazio="Nenhum funcionario encontrado">
+    <Acoes>
+        @if (OnClear.HasDelegate)
+        {
+            <button type="button" class="btn-secondary btn-small" @onclick="Limpar">Limpar seleção</button>
+        }
+        @if (PermitirCadastro && Pode(ModulosSistema.Funcionarios, Acao.Incluir))
+        {
+            <button type="button" class="btn-primary btn-small" @onclick="AbrirCadastro">+ Novo funcionario</button>
+        }
+    </Acoes>
+    <Cabecalho>
+        <tr>
+            <th class="text-right">Cód.</th>
+            <th>Funcionario</th>
+            <th>Função</th>
+            <th>CPF/CNPJ</th>
+            <th>Cidade</th>
+            <th>Situação</th>
+            <th></th>
+        </tr>
+    </Cabecalho>
+    <Linha Context="e">
+        <tr @key="e.IdFuncionario">
+            <td class="text-right mono">@e.IdFuncionario</td>
+            <td class="cell-name">
+                @(e.Funcionario ?? "—")
+                @if (!string.IsNullOrWhiteSpace(e.Apelido))
+                {
+                    <div class="cell-sub">@e.Apelido</div>
+                }
+            </td>
+            <td>@NomeFuncao(e)</td>
+            <td class="mono">@(string.IsNullOrWhiteSpace(e.CpfCnpj) ? "—" : FormatarDocumento(e.CpfCnpj))</td>
+            <td>@NomeCidade(e)</td>
+            <td><StatusBadge Ativo="@e.Ativo" /></td>
+            <td class="text-right">
+                <button type="button" class="btn-action btn-select"
+                disabled="@(e.Ativo != true)"
+                @onclick="() => Selecionar(e)">
+                    Selecionar
+                </button>
+            </td>
+        </tr>
+    </Linha>
+</LookupModal>
+
+@if (cadastrando)
+{
+    <CadastroEmbutido>
+        <FuncionariosPagina Embutido="true" OnCadastrado="CadastradoAsync" OnFechado="() => cadastrando = false" />
+    </CadastroEmbutido>
+}
+
+<ToastMessage Message="@MensagemToast" IsError="@(!ToastSucesso)" OnClose="FecharToast" />
+
+@code {
+    [Parameter] public EventCallback<Funcionarios> OnSelect { get; set; }
+    [Parameter] public EventCallback OnClose { get; set; }
+
+    // Se informado, exibe o botão "Limpar seleção" (para campos opcionais).
+    [Parameter] public EventCallback OnClear { get; set; }
+
+    // Exibe o botão "+ Novo funcionario" (abre o cadastro completo).
+    [Parameter] public bool PermitirCadastro { get; set; } = true;
+
+    [Parameter] public string Subtitulo { get; set; } = "Selecione o funcionario";
+
+    private List<Funcionarios> funcionarios = [];
+    private List<FuncoesFuncionario> funcoes = [];
+    private List<Cidades> cidades = [];
+
+    private string pesquisa = "";
+
+    private bool carregando = true;
+    private bool cadastrando;
+
+    private List<Funcionarios> Filtrados
+    {
+        get
+        {
+            var f = (pesquisa ?? "").Trim();
+            var digitos = Digitos(f);
+
+            return funcionarios
+                .Where(e => f.Length == 0
+                    || $"{e.IdFuncionario} {e.Funcionario} {e.Apelido} {NomeFuncao(e)} {FormatarDocumento(e.CpfCnpj)} {NomeCidade(e)}"
+                        .Contains(f, StringComparison.OrdinalIgnoreCase)
+                    || (digitos.Length > 0 && Digitos(e.CpfCnpj).Contains(digitos)))
+                .OrderBy(e => e.Funcionario ?? "")
+                .ToList();
+        }
+    }
+
+    private string NomeCidade(Funcionarios e) =>
+        e.Cidade?.Cidade ?? cidades.FirstOrDefault(c => c.IdCidade == e.IdCidade)?.Cidade ?? "—";
+
+    private string NomeFuncao(Funcionarios e) =>
+        e.Funcao?.FuncaoFuncionario ?? funcoes.FirstOrDefault(c => c.IdFuncaoFuncionario == e.IdFuncaoFuncionario)?.FuncaoFuncionario ?? "—";
+
+    protected override async Task OnInitializedAsync() => await CarregarAsync();
+
+    private async Task CarregarAsync()
+    {
+        carregando = true;
+        try
+        {
+            var resultFuncionarios = await FuncionariosRepo.ListarAsync();
+            funcionarios = resultFuncionarios?.ToList() ?? [];
+
+            var resultFuncoes = await FuncoesRepo.ListarAsync();
+            funcoes = resultFuncoes?.ToList() ?? [];
+
+            var resultCidades = await CidadesRepo.ListarAsync();
+            cidades = resultCidades?.ToList() ?? [];
+        }
+        catch (Exception ex)
+        {
+            Logger.LogError(ex, "Falha ao listar Funcionarios");
+            funcionarios = [];
+            cidades = [];
+            MostrarToast("Não foi possível carregar os Funcionarios.", false);
+        }
+        finally
+        {
+            carregando = false;
+        }
+    }
+
+    private Task Fechar() => OnClose.InvokeAsync();
+
+    private Task Limpar() => OnClear.InvokeAsync();
+
+    private Task Selecionar(Funcionarios e) => OnSelect.InvokeAsync(e);
+
+    // ===== "+ Novo": cadastro completo (FuncionariosPagina embutida) =====
+
+    private void AbrirCadastro()
+    {
+        if (SemPermissao(ModulosSistema.Funcionarios, Acao.Incluir)) return;
+        cadastrando = true;
+    }
+
+    private async Task CadastradoAsync(int id)
+    {
+        cadastrando = false;
+        await CarregarAsync();
+        var novo = funcionarios.FirstOrDefault(x => x.IdFuncionario == id);
+        await SelecionarCadastradoAsync(novo, novo?.Ativo, OnSelect);
+    }
+}

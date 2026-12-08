@@ -1,0 +1,7 @@
+@namespace SistemaKaneko.Telas
+@page "/notassaida"
+@attribute [Modulo(ModulosSistema.NotasSaida)]
+@using SistemaKaneko.Models
+
+@* Notas de Saída: a tela é a mesma da outra nota, muda só o tipo (ver NotaSaidaTela). *@
+<NotaSaidaTela TipoNota="@TiposNotaSaida.Produto" />

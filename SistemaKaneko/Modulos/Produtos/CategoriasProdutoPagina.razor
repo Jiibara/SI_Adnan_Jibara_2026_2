@@ -1,0 +1,338 @@
+﻿@namespace SistemaKaneko.Telas
+@page "/categoriasproduto"
+@attribute [Modulo(ModulosSistema.CategoriasProduto)]
+@attribute [Microsoft.AspNetCore.Authorization.Authorize]
+@inherits FormularioBase
+@using System.ComponentModel.DataAnnotations
+@using Microsoft.AspNetCore.Components.Forms
+@using Npgsql
+@using SistemaKaneko.Models
+@using SistemaKaneko.Data
+@using SistemaKaneko.Components
+@inject CategoriasProdutoRepository CategoriasProdutoRepo
+@inject ILogger<CategoriasProdutoPagina> Logger
+
+@* Aberta pelo "+ Novo" de uma consulta (Embutido): só o formulário, sem a listagem. *@
+@if (!Embutido)
+{
+    <PageTitle>Categorias de Produtos</PageTitle>
+
+    <div class="page-container">
+        <PageHeader Title="Categorias de Produtos"
+                    Label="CADASTROS"
+                    Description="Consulta e gerenciamento de categorias de produtos">
+            <Action>
+                @if (Pode(ModulosSistema.CategoriasProduto, Acao.Incluir))
+                {
+                    <button type="button" class="btn-primary" @onclick="Novo">
+                        <span>+</span> Nova Categoria de Produto
+                    </button>
+                }
+            </Action>
+        </PageHeader>
+
+        <TabelaCadastro Itens="@Filtrados"
+                        @bind-Filtro="filtro"
+                        Placeholder="Pesquisar categoria de produto..."
+                        Carregando="@carregando"
+                        TextoCarregando="Carregando categorias de produtos..."
+                        TituloVazio="Nenhuma categoria de produto encontrada"
+                        DescricaoVazio="Cadastre uma nova categoria de produto ou altere sua pesquisa.">
+            <Cabecalho>
+                <tr>
+                    <th class="text-right">Cód.</th>
+                    <th>Categoria de Produto</th>
+                    <th>Situação</th>
+                    <th>Última alteração</th>
+                    <th>Usuário</th>
+                    <th class="text-right">Ações</th>
+                </tr>
+            </Cabecalho>
+            <Linha Context="f">
+                <tr @key="f.IdCategoriaProduto">
+                    <td class="text-right mono">@f.IdCategoriaProduto</td>
+                    <td class="cell-name">@(f.CategoriaProduto ?? "—")</td>
+                    <td><StatusBadge Ativo="@f.Ativo" /></td>
+                    <td>@(f.DataUltimaAlteracao == default ? "—" : f.DataUltimaAlteracao.ToString("dd/MM/yyyy HH:mm"))</td>
+                    <td class="mono">@(f.IdUsuarioUltimaAlteracao?.ToString() ?? "—")</td>
+                    <td>
+                        <ActionButtons OnEdit="@(() => EditarAsync(f.IdCategoriaProduto))"
+                                       OnDelete="@(() => AbrirConfirmacao(f))"
+                                       PodeEditar="@Pode(ModulosSistema.CategoriasProduto, Acao.Editar)"
+                                       PodeExcluir="@Pode(ModulosSistema.CategoriasProduto, Acao.Deletar)" />
+                    </td>
+                </tr>
+            </Linha>
+            <Rodape>
+                <span>Total de categorias de produtos: <strong>@(todos?.Count ?? 0)</strong></span>
+            </Rodape>
+        </TabelaCadastro>
+    </div>
+}
+
+@if (mostrandoForm)
+{
+    <EditForm @ref="editForm" Model="form" OnValidSubmit="SalvarAsync">
+        <DataAnnotationsValidator />
+        <ModalKeys OnEscape="TentarFechar" OnEnter="SalvarAsync" />
+        <ModalShell Title="@(form.IdCategoriaProduto == 0 ? "Nova Categoria de Produto" : "Editar Categoria de Produto")"
+                    OnRequestClose="TentarFechar">
+            <HeaderContent>
+                <div class="modal-header-status">
+                    <span class="modal-badge @(form.IdCategoriaProduto == 0 ? "badge-new" : "badge-edit")">
+                        @(form.IdCategoriaProduto == 0 ? "INSERIR" : "ALTERAR")
+                    </span>
+                    <label class="modal-header-active">
+                        <InputCheckbox @bind-Value="form.Ativo" />
+                        <span>Ativo</span>
+                    </label>
+                </div>
+            </HeaderContent>
+            <ChildContent>
+                <div class="form-grid" style="--cols: 80px minmax(200px, 1fr)">
+                    <div class="field">
+                        <label>Código</label>
+                        <InputNumero TValue="int" class="form-input readonly-field" style="text-align: right;" @bind-Value="form.IdCategoriaProduto" readonly />
+                    </div>
+
+                    <div class="field">
+                        <label>Categoria de Produto <span>*</span></label>
+                        <InputUpper class="form-input" @bind-Value="form.CategoriaProduto" maxlength="20" placeholder="" />
+                        <ValidationMessage For="@(() => form.CategoriaProduto)" />
+                    </div>
+                </div>
+            </ChildContent>
+
+            <FooterContent>
+                <button type="button" class="btn-secondary" @onclick="TentarFechar" disabled="@salvando">Cancelar</button>
+                <button type="submit" class="btn-primary" disabled="@salvando">
+                    @(salvando ? "Salvando..." : form.IdCategoriaProduto == 0 ? "Cadastrar" : "Salvar alterações")
+                </button>
+            </FooterContent>
+        </ModalShell>
+    </EditForm>
+}
+
+<ConfirmarDescarte Visivel="ConfirmandoDescarte" OnContinuar="ContinuarEditando" OnDescartar="DescartarAlteracoes" />
+
+@if (confirmandoExclusao is not null)
+{
+    <ModalKeys OnEscape="FecharConfirmacao" />
+    <ConfirmDialog Title="Excluir Categoria de Produto?"
+                   Message="@($"Deseja realmente excluir a categoria de produto \"{confirmandoExclusao.CategoriaProduto}\"? Essa operação não poderá ser desfeita.")"
+                   Icon="!"
+                   CancelText="Cancelar"
+                   ConfirmText="Excluir"
+                   BusyText="Excluindo..."
+                   Danger="true"
+                   Busy="@excluindo"
+                   OnCancel="FecharConfirmacao"
+                   OnConfirm="ExcluirAsync" />
+}
+
+<ToastMessage Message="@MensagemToast"
+              IsError="@(!ToastSucesso)"
+              OnClose="FecharToast" />
+
+@code {
+    private List<CategoriasProduto>? todos;
+    private FormCatProd form = new();
+    private EditForm? editForm;
+
+    private string filtro = "";
+    private bool carregando = true;
+    private bool mostrandoForm;
+    private bool salvando;
+    private bool excluindo;
+    private CategoriasProduto? confirmandoExclusao;
+
+    private List<CategoriasProduto> Filtrados
+    {
+        get
+        {
+            if (todos is null) return [];
+            var f = (filtro ?? "").Trim();
+            if (f.Length == 0) return todos;
+            return todos.Where(p => $"{p.IdCategoriaProduto} {p.CategoriaProduto}"
+                .Contains(f, StringComparison.OrdinalIgnoreCase)).ToList();
+        }
+    }
+
+    protected override async Task OnInitializedAsync()
+    {
+        await CarregarAsync();
+        if (Embutido) Novo();
+    }
+
+    private async Task CarregarAsync()
+    {
+        carregando = true;
+        try
+        {
+            var resultado = await CategoriasProdutoRepo.ListarAsync();
+            todos = resultado?.ToList() ?? [];
+        }
+        catch (Exception ex)
+        {
+            Logger.LogError(ex, "Falha ao listar categorias de produtos");
+            todos = [];
+            MostrarToast("Não foi possível carregar as categorias de produtos.", false);
+        }
+        finally
+        {
+            carregando = false;
+        }
+    }
+
+    private void Novo()
+    {
+        if (SemPermissao(ModulosSistema.CategoriasProduto, Acao.Incluir)) return;
+        form = new FormCatProd();
+        MarcarComoOriginal(ChaveForm());
+        mostrandoForm = true;
+    }
+
+    private async Task EditarAsync(int id)
+    {
+        if (SemPermissao(ModulosSistema.CategoriasProduto, Acao.Editar)) return;
+        try
+        {
+            var p = await CategoriasProdutoRepo.ObterAsync(id);
+
+            if (p is null)
+            {
+                MostrarToast("Categoria de produto não encontrada.", false);
+                await CarregarAsync();
+                return;
+            }
+
+            form = new FormCatProd
+                {
+                    IdCategoriaProduto = p.IdCategoriaProduto,
+                    CategoriaProduto = p.CategoriaProduto ?? "",
+                    Ativo = p.Ativo ?? true
+                };
+
+            MarcarComoOriginal(ChaveForm());
+            mostrandoForm = true;
+        }
+        catch (Exception ex)
+        {
+            Logger.LogError(ex, "Falha ao carregar a categoria de produto {Id}", id);
+            MostrarToast("Não foi possível carregar a categoria de produto.", false);
+        }
+    }
+
+    private string ChaveForm() => $"{form.CategoriaProduto}|{form.Ativo}";
+
+    private void TentarFechar()
+    {
+        if (salvando) return;
+        FecharComConfirmacao(ChaveForm(), () => mostrandoForm = false);
+    }
+
+    private async Task SalvarAsync()
+    {
+        if (SemPermissao(ModulosSistema.CategoriasProduto, form.IdCategoriaProduto == 0 ? Acao.Incluir : Acao.Editar)) return;
+        if (salvando) return;
+        if (editForm?.EditContext is { } contexto && !contexto.Validate()) return;
+
+        salvando = true;
+
+        try
+        {
+            var cadastro = form.IdCategoriaProduto == 0;
+
+            var p = new CategoriasProduto
+                {
+                    IdCategoriaProduto = form.IdCategoriaProduto,
+                    CategoriaProduto = (form.CategoriaProduto ?? "").Trim(),
+                    Ativo = form.Ativo
+                };
+
+            if (cadastro)
+                await CategoriasProdutoRepo.InserirAsync(p);
+            else
+                await CategoriasProdutoRepo.AtualizarAsync(p);
+
+            mostrandoForm = false;
+            if (cadastro && await CadastroConcluidoAsync(p.IdCategoriaProduto)) return;
+
+            MostrarToast(
+                cadastro
+                    ? $"Categoria de produto \"{p.CategoriaProduto}\" cadastrada com sucesso!"
+                    : $"Categoria de produto \"{p.CategoriaProduto}\" atualizada com sucesso!",
+                true);
+
+            await CarregarAsync();
+        }
+        catch (PostgresException ex) when (ErroBanco.Mensagem(ex,
+                duplicado: "Já existe uma categoria de produto cadastrada com esses dados.",
+                tamanho: "A categoria de produto excede o limite de caracteres permitido.") is { } mensagemErro)
+        {
+            MostrarToast(mensagemErro, false);
+        }
+        catch (Exception ex)
+        {
+            Logger.LogError(ex, "Falha ao salvar categoria de produto");
+            MostrarToast("Não foi possível salvar a categoria de produto. Verifique os dados e tente novamente.", false);
+        }
+        finally
+        {
+            salvando = false;
+        }
+    }
+
+    private void AbrirConfirmacao(CategoriasProduto p) => confirmandoExclusao = p;
+
+    private void FecharConfirmacao()
+    {
+        if (excluindo) return;
+        confirmandoExclusao = null;
+    }
+
+    private async Task ExcluirAsync()
+    {
+        if (SemPermissao(ModulosSistema.CategoriasProduto, Acao.Deletar)) return;
+        if (confirmandoExclusao is null || excluindo) return;
+
+        var p = confirmandoExclusao;
+        excluindo = true;
+
+        try
+        {
+            await CategoriasProdutoRepo.ExcluirAsync(p.IdCategoriaProduto);
+
+            confirmandoExclusao = null;
+            MostrarToast($"Categoria de produto \"{p.CategoriaProduto}\" excluída com sucesso!", true);
+
+            await CarregarAsync();
+        }
+        catch (PostgresException ex) when (ErroBanco.Mensagem(ex, referencia: $"A categoria de produto \"{p.CategoriaProduto}\" está em uso e não pode ser excluída.") is { } mensagemErro)
+        {
+            confirmandoExclusao = null;
+            MostrarToast(mensagemErro, false);
+        }
+        catch (Exception ex)
+        {
+            Logger.LogError(ex, "Falha ao excluir categoria de produto {Id}", p.IdCategoriaProduto);
+            confirmandoExclusao = null;
+            MostrarToast("Não foi possível excluir a categoria de produto. Tente novamente.", false);
+        }
+        finally
+        {
+            excluindo = false;
+        }
+    }
+
+    private class FormCatProd
+    {
+        public int IdCategoriaProduto { get; set; }
+
+        [Required(ErrorMessage = "Informe a Categoria de Produto.")]
+        [StringLength(20, ErrorMessage = "A Categoria de Produto aceita até 20 caracteres.")]
+        public string CategoriaProduto { get; set; } = "";
+
+        public bool Ativo { get; set; } = true;
+    }
+}
