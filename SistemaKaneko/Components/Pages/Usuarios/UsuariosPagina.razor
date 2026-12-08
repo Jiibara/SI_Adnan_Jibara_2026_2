@@ -610,22 +610,12 @@
 
             await CarregarAsync();
         }
-        catch (PostgresException ex) when (ex.SqlState == "23505")
+        catch (PostgresException ex) when (ErroBanco.Mensagem(ex,
+                duplicado: ex.ConstraintName switch { "usuarios_usuario_key" => "Já existe um usuário com esse login.", "usuarios_email_key" => "Já existe um usuário com esse e-mail.", _ => "Já existe um usuário cadastrado com esses dados." },
+                tamanho: "O usuário ou o e-mail excede o limite de caracteres permitido.",
+                referencia: "O funcionário selecionado não existe mais. Selecione outro.") is { } mensagemErro)
         {
-            MostrarToast(ex.ConstraintName switch
-            {
-                "usuarios_usuario_key" => "Já existe um usuário com esse login.",
-                "usuarios_email_key" => "Já existe um usuário com esse e-mail.",
-                _ => "Já existe um usuário cadastrado com esses dados."
-            }, false);
-        }
-        catch (PostgresException ex) when (ex.SqlState == "22001")
-        {
-            MostrarToast("O usuário ou o e-mail excede o limite de caracteres permitido.", false);
-        }
-        catch (PostgresException ex) when (ex.SqlState == "23503")
-        {
-            MostrarToast("O funcionário selecionado não existe mais. Selecione outro.", false);
+            MostrarToast(mensagemErro, false);
         }
         catch (InvalidOperationException ex)
         {

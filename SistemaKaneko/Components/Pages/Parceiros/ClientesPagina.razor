@@ -457,17 +457,11 @@
 
             await CarregarAsync();
         }
-        catch (PostgresException ex) when (ex.SqlState == "23505")
+        catch (PostgresException ex) when (ErroBanco.Mensagem(ex,
+                duplicado: $"Já existe um cliente cadastrado com esses dados ({form.NomeDocumento} duplicado).",
+                referencia: "A cidade ou condição de pagamento selecionada não existe mais no cadastro.") is { } mensagemErro)
         {
-            MostrarToast($"Já existe um cliente cadastrado com esses dados ({(form.EhPJ ? "CNPJ" : "CPF")} duplicado).", false);
-        }
-        catch (PostgresException ex) when (ex.SqlState == "22001")
-        {
-            MostrarToast("Um dos campos informados excede o limite de caracteres permitido.", false);
-        }
-        catch (PostgresException ex) when (ex.SqlState == "23503")
-        {
-            MostrarToast("A cidade ou condição de pagamento selecionada não existe mais no cadastro.", false);
+            MostrarToast(mensagemErro, false);
         }
         catch (InvalidOperationException ex)
         {
@@ -553,10 +547,10 @@
 
             await CarregarAsync();
         }
-        catch (PostgresException ex) when (ex.SqlState == "23503")
+        catch (PostgresException ex) when (ErroBanco.Mensagem(ex, referencia: $"O cliente \"{f.Cliente}\" está em uso e não pode ser excluído.") is { } mensagemErro)
         {
             confirmandoExclusao = null;
-            MostrarToast($"O cliente \"{f.Cliente}\" está em uso e não pode ser excluído.", false);
+            MostrarToast(mensagemErro, false);
         }
         catch (Exception ex)
         {

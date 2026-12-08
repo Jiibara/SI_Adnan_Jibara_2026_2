@@ -1490,17 +1490,11 @@
         {
             MostrarToast(ex.Message, false);
         }
-        catch (PostgresException ex) when (ex.SqlState == "23505")
+        catch (PostgresException ex) when (ErroBanco.Mensagem(ex,
+                duplicado: "Há um item repetido na lista (serviço ou produto).",
+                referencia: "A situação ou um dos itens não existe mais no cadastro.") is { } mensagemErro)
         {
-            MostrarToast("Há um item repetido na lista (serviço ou produto).", false);
-        }
-        catch (PostgresException ex) when (ex.SqlState == "22001")
-        {
-            MostrarToast("Um dos campos informados excede o limite de caracteres permitido.", false);
-        }
-        catch (PostgresException ex) when (ex.SqlState == "23503")
-        {
-            MostrarToast("A situação ou um dos itens não existe mais no cadastro.", false);
+            MostrarToast(mensagemErro, false);
         }
         catch (Exception ex)
         {

@@ -564,17 +564,11 @@
 
             await CarregarAsync();
         }
-        catch (PostgresException ex) when (ex.SqlState == "23505")
+        catch (PostgresException ex) when (ErroBanco.Mensagem(ex,
+                duplicado: $"Já existe um funcionário cadastrado com esses dados ({form.NomeDocumento} duplicado).",
+                referencia: "A cidade ou função selecionada não existe mais no cadastro.") is { } mensagemErro)
         {
-            MostrarToast($"Já existe um funcionário cadastrado com esses dados ({(form.EhPJ ? "CNPJ" : "CPF")} duplicado).", false);
-        }
-        catch (PostgresException ex) when (ex.SqlState == "22001")
-        {
-            MostrarToast("Um dos campos informados excede o limite de caracteres permitido.", false);
-        }
-        catch (PostgresException ex) when (ex.SqlState == "23503")
-        {
-            MostrarToast("A cidade ou função selecionada não existe mais no cadastro.", false);
+            MostrarToast(mensagemErro, false);
         }
         catch (Exception ex)
         {
@@ -649,10 +643,10 @@
 
             await CarregarAsync();
         }
-        catch (PostgresException ex) when (ex.SqlState == "23503")
+        catch (PostgresException ex) when (ErroBanco.Mensagem(ex, referencia: $"O funcionário \"{f.Funcionario}\" está em uso e não pode ser excluído.") is { } mensagemErro)
         {
             confirmandoExclusao = null;
-            MostrarToast($"O funcionário \"{f.Funcionario}\" está em uso e não pode ser excluído.", false);
+            MostrarToast(mensagemErro, false);
         }
         catch (Exception ex)
         {

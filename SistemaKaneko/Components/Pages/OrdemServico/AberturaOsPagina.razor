@@ -762,13 +762,9 @@
         {
             MostrarToast(ex.Message, false);
         }
-        catch (PostgresException ex) when (ex.SqlState == "22001")
+        catch (PostgresException ex) when (ErroBanco.Mensagem(ex, referencia: "O cliente, o atendente, o aparelho ou a situação não existe mais no cadastro.") is { } mensagemErro)
         {
-            MostrarToast("Um dos campos informados excede o limite de caracteres permitido.", false);
-        }
-        catch (PostgresException ex) when (ex.SqlState == "23503")
-        {
-            MostrarToast("O cliente, o atendente, o aparelho ou a situação não existe mais no cadastro.", false);
+            MostrarToast(mensagemErro, false);
         }
         catch (Exception ex)
         {

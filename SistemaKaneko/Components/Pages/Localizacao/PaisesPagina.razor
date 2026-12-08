@@ -290,13 +290,11 @@
 
             await CarregarAsync();
         }
-        catch (PostgresException ex) when (ex.SqlState == "23505")
+        catch (PostgresException ex) when (ErroBanco.Mensagem(ex,
+                duplicado: "Já existe um país cadastrado com esses dados.",
+                tamanho: "O país ou seus campos informados excedem o limite de caracteres permitido.") is { } mensagemErro)
         {
-            MostrarToast("Já existe um país cadastrado com esses dados.", false);
-        }
-        catch (PostgresException ex) when (ex.SqlState == "22001")
-        {
-            MostrarToast("O país ou seus campos informados excedem o limite de caracteres permitido.", false);
+            MostrarToast(mensagemErro, false);
         }
         catch (Exception ex)
         {
@@ -334,10 +332,10 @@
 
             await CarregarAsync();
         }
-        catch (PostgresException ex) when (ex.SqlState == "23503")
+        catch (PostgresException ex) when (ErroBanco.Mensagem(ex, referencia: $"O país \"{p.Pais}\" está em uso e não pode ser excluído.") is { } mensagemErro)
         {
             confirmandoExclusao = null;
-            MostrarToast($"O país \"{p.Pais}\" está em uso e não pode ser excluído.", false);
+            MostrarToast(mensagemErro, false);
         }
         catch (Exception ex)
         {

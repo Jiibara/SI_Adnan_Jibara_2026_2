@@ -288,13 +288,11 @@
 
             await CarregarAsync();
         }
-        catch (PostgresException ex) when (ex.SqlState == "23505")
+        catch (PostgresException ex) when (ErroBanco.Mensagem(ex,
+                duplicado: "Já existe uma situação cadastrada com esses dados.",
+                tamanho: "A situação excede o limite de caracteres permitido.") is { } mensagemErro)
         {
-            MostrarToast("Já existe uma situação cadastrada com esses dados.", false);
-        }
-        catch (PostgresException ex) when (ex.SqlState == "22001")
-        {
-            MostrarToast("A situação excede o limite de caracteres permitido.", false);
+            MostrarToast(mensagemErro, false);
         }
         catch (Exception ex)
         {
@@ -334,10 +332,10 @@
 
             await CarregarAsync();
         }
-        catch (PostgresException ex) when (ex.SqlState == "23503")
+        catch (PostgresException ex) when (ErroBanco.Mensagem(ex, referencia: $"A situação \"{p.SituacaoOs}\" está em uso e não pode ser excluída.") is { } mensagemErro)
         {
             confirmandoExclusao = null;
-            MostrarToast($"A situação \"{p.SituacaoOs}\" está em uso e não pode ser excluída.", false);
+            MostrarToast(mensagemErro, false);
         }
         catch (Exception ex)
         {

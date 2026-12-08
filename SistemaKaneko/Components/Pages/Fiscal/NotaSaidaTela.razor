@@ -1335,17 +1335,11 @@
         {
             MostrarToast(ex.Message, false);
         }
-        catch (PostgresException ex) when (ex.SqlState == "23505")
+        catch (PostgresException ex) when (ErroBanco.Mensagem(ex,
+                duplicado: "Esta OS já tem uma nota ativa deste tipo, ou há item repetido na nota.",
+                referencia: "O cliente, a OS, a condição de pagamento, a transportadora ou um dos itens não existe mais no cadastro.") is { } mensagemErro)
         {
-            MostrarToast("Esta OS já tem uma nota ativa deste tipo, ou há item repetido na nota.", false);
-        }
-        catch (PostgresException ex) when (ex.SqlState == "22001")
-        {
-            MostrarToast("Um dos campos informados excede o limite de caracteres permitido.", false);
-        }
-        catch (PostgresException ex) when (ex.SqlState == "23503")
-        {
-            MostrarToast("O cliente, a OS, a condição de pagamento, a transportadora ou um dos itens não existe mais no cadastro.", false);
+            MostrarToast(mensagemErro, false);
         }
         catch (Exception ex)
         {

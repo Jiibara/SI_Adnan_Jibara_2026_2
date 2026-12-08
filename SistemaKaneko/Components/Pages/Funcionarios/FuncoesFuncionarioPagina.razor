@@ -302,13 +302,11 @@
 
             await CarregarAsync();
         }
-        catch (PostgresException ex) when (ex.SqlState == "23505")
+        catch (PostgresException ex) when (ErroBanco.Mensagem(ex,
+                duplicado: "Já existe uma função cadastrada com esses dados.",
+                tamanho: "Um dos campos excede o limite de caracteres permitido.") is { } mensagemErro)
         {
-            MostrarToast("Já existe uma função cadastrada com esses dados.", false);
-        }
-        catch (PostgresException ex) when (ex.SqlState == "22001")
-        {
-            MostrarToast("Um dos campos excede o limite de caracteres permitido.", false);
+            MostrarToast(mensagemErro, false);
         }
         catch (Exception ex)
         {
@@ -346,10 +344,10 @@
 
             await CarregarAsync();
         }
-        catch (PostgresException ex) when (ex.SqlState == "23503")
+        catch (PostgresException ex) when (ErroBanco.Mensagem(ex, referencia: $"A função \"{p.FuncaoFuncionario}\" está em uso e não pode ser excluída.") is { } mensagemErro)
         {
             confirmandoExclusao = null;
-            MostrarToast($"A função \"{p.FuncaoFuncionario}\" está em uso e não pode ser excluída.", false);
+            MostrarToast(mensagemErro, false);
         }
         catch (Exception ex)
         {

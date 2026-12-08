@@ -307,13 +307,11 @@
 
             await CarregarAsync();
         }
-        catch (PostgresException ex) when (ex.SqlState == "23505")
+        catch (PostgresException ex) when (ErroBanco.Mensagem(ex,
+                duplicado: "Já existe um estado cadastrado com esses dados.",
+                tamanho: "O nome do estado ou UF excede o limite de caracteres permitido.") is { } mensagemErro)
         {
-            MostrarToast("Já existe um estado cadastrado com esses dados.", false);
-        }
-        catch (PostgresException ex) when (ex.SqlState == "22001")
-        {
-            MostrarToast("O nome do estado ou UF excede o limite de caracteres permitido.", false);
+            MostrarToast(mensagemErro, false);
         }
         catch (Exception ex)
         {
@@ -373,10 +371,10 @@
 
             await CarregarAsync();
         }
-        catch (PostgresException ex) when (ex.SqlState == "23503")
+        catch (PostgresException ex) when (ErroBanco.Mensagem(ex, referencia: $"O estado \"{e.Estado}\" está em uso e não pode ser excluído.") is { } mensagemErro)
         {
             confirmandoExclusao = null;
-            MostrarToast($"O estado \"{e.Estado}\" está em uso e não pode ser excluído.", false);
+            MostrarToast(mensagemErro, false);
         }
         catch (Exception ex)
         {

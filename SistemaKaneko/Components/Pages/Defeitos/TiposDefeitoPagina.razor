@@ -265,13 +265,11 @@
 
             await CarregarAsync();
         }
-        catch (PostgresException ex) when (ex.SqlState == "23505")
+        catch (PostgresException ex) when (ErroBanco.Mensagem(ex,
+                duplicado: "Já existe um Tipo de Defeito cadastrado com esses dados.",
+                tamanho: "O Tipo de Defeito informado excede o limite de caracteres permitido.") is { } mensagemErro)
         {
-            MostrarToast("Já existe um Tipo de Defeito cadastrado com esses dados.", false);
-        }
-        catch (PostgresException ex) when (ex.SqlState == "22001")
-        {
-            MostrarToast("O Tipo de Defeito informado excede o limite de caracteres permitido.", false);
+            MostrarToast(mensagemErro, false);
         }
         catch (Exception ex)
         {
@@ -309,10 +307,10 @@
 
             await CarregarAsync();
         }
-        catch (PostgresException ex) when (ex.SqlState == "23503")
+        catch (PostgresException ex) when (ErroBanco.Mensagem(ex, referencia: $"O Tipo de Defeito \"{p.TipoDefeito}\" está em uso e não pode ser excluído.") is { } mensagemErro)
         {
             confirmandoExclusao = null;
-            MostrarToast($"O Tipo de Defeito \"{p.TipoDefeito}\" está em uso e não pode ser excluído.", false);
+            MostrarToast(mensagemErro, false);
         }
         catch (Exception ex)
         {

@@ -694,17 +694,12 @@
         {
             MostrarToast(ex.Message, false);
         }
-        catch (PostgresException ex) when (ex.SqlState == "23505")
+        catch (PostgresException ex) when (ErroBanco.Mensagem(ex,
+                duplicado: "Já existe uma condição de pagamento cadastrada com esses dados.",
+                tamanho: "A condição de pagamento informada excede o limite de caracteres permitido.",
+                referencia: "Uma das formas de pagamento selecionadas não existe mais. Revise as parcelas.") is { } mensagemErro)
         {
-            MostrarToast("Já existe uma condição de pagamento cadastrada com esses dados.", false);
-        }
-        catch (PostgresException ex) when (ex.SqlState == "22001")
-        {
-            MostrarToast("A condição de pagamento informada excede o limite de caracteres permitido.", false);
-        }
-        catch (PostgresException ex) when (ex.SqlState == "23503")
-        {
-            MostrarToast("Uma das formas de pagamento selecionadas não existe mais. Revise as parcelas.", false);
+            MostrarToast(mensagemErro, false);
         }
         catch (Exception ex)
         {
@@ -775,10 +770,10 @@
 
             await CarregarAsync();
         }
-        catch (PostgresException ex) when (ex.SqlState == "23503")
+        catch (PostgresException ex) when (ErroBanco.Mensagem(ex, referencia: "Esta condição está sendo utilizada e não pode ser excluída.") is { } mensagemErro)
         {
             confirmandoExclusao = null;
-            MostrarToast("Esta condição está sendo utilizada e não pode ser excluída.", false);
+            MostrarToast(mensagemErro, false);
         }
         catch (Exception ex)
         {

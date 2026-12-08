@@ -239,10 +239,10 @@
             MostrarToast(ex.Message, false);
             await CarregarAsync();
         }
-        catch (PostgresException ex) when (ex.SqlState == "23503")
+        catch (PostgresException ex) when (ErroBanco.Mensagem(ex, referencia: $"A OS #{os.NumeroOs} está em uso e não pode ser excluída.") is { } mensagemErro)
         {
             confirmandoExclusao = null;
-            MostrarToast($"A OS #{os.NumeroOs} está em uso e não pode ser excluída.", false);
+            MostrarToast(mensagemErro, false);
         }
         catch (Exception ex)
         {

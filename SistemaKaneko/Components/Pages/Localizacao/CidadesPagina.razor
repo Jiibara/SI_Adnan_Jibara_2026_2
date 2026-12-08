@@ -336,13 +336,11 @@
 
             await CarregarAsync();
         }
-        catch (PostgresException ex) when (ex.SqlState == "23505")
+        catch (PostgresException ex) when (ErroBanco.Mensagem(ex,
+                duplicado: "Já existe uma cidade cadastrada com esses dados.",
+                tamanho: "A cidade ou DDD informado excede o limite de caracteres permitido.") is { } mensagemErro)
         {
-            MostrarToast("Já existe uma cidade cadastrada com esses dados.", false);
-        }
-        catch (PostgresException ex) when (ex.SqlState == "22001")
-        {
-            MostrarToast("A cidade ou DDD informado excede o limite de caracteres permitido.", false);
+            MostrarToast(mensagemErro, false);
         }
         catch (Exception ex)
         {
@@ -415,10 +413,10 @@
 
             await CarregarAsync();
         }
-        catch (PostgresException ex) when (ex.SqlState == "23503")
+        catch (PostgresException ex) when (ErroBanco.Mensagem(ex, referencia: $"A cidade \"{c.Cidade}\" está em uso e não pode ser excluída.") is { } mensagemErro)
         {
             confirmandoExclusao = null;
-            MostrarToast($"A cidade \"{c.Cidade}\" está em uso e não pode ser excluída.", false);
+            MostrarToast(mensagemErro, false);
         }
         catch (Exception ex)
         {

@@ -1297,17 +1297,11 @@
         {
             MostrarToast(ex.Message, false);
         }
-        catch (PostgresException ex) when (ex.SqlState == "23505")
+        catch (PostgresException ex) when (ErroBanco.Mensagem(ex,
+                duplicado: "Já existe uma nota com esse número, modelo, série e fornecedor, ou há produto repetido.",
+                referencia: "O fornecedor, a condição de pagamento, a transportadora, o pedido ou um dos produtos não existe mais no cadastro.") is { } mensagemErro)
         {
-            MostrarToast("Já existe uma nota com esse número, modelo, série e fornecedor, ou há produto repetido.", false);
-        }
-        catch (PostgresException ex) when (ex.SqlState == "22001")
-        {
-            MostrarToast("Um dos campos informados excede o limite de caracteres permitido.", false);
-        }
-        catch (PostgresException ex) when (ex.SqlState == "23503")
-        {
-            MostrarToast("O fornecedor, a condição de pagamento, a transportadora, o pedido ou um dos produtos não existe mais no cadastro.", false);
+            MostrarToast(mensagemErro, false);
         }
         catch (Exception ex)
         {
