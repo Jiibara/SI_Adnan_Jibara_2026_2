@@ -39,14 +39,17 @@ public class NotaEntradaRepository(NpgsqlDataSource db, Banco banco)
 
     // ===================== Consultas =====================
 
-    public async Task<IEnumerable<NotasEntradas>> ListarAsync()
+    // desde: corta as notas emitidas antes dessa data (Utils/Periodo); PENDENTE aparece sempre. null = todas.
+    public async Task<IEnumerable<NotasEntradas>> ListarAsync(DateTime? desde = null)
     {
         var lista = new List<NotasEntradas>();
 
         await using var cmd = db.CreateCommand($"""
             {SelectBase}
+             WHERE @desde IS NULL OR n.data_emissao >= @desde OR n.situacao = 'PENDENTE'
              ORDER BY n.numero, n.modelo, n.serie, n.id_fornecedor
             """);
+        cmd.Parameters.Add(new NpgsqlParameter("@desde", NpgsqlTypes.NpgsqlDbType.Date) { Value = (object?)desde?.Date ?? DBNull.Value });
 
         await using var rd = await cmd.ExecuteReaderAsync();
 

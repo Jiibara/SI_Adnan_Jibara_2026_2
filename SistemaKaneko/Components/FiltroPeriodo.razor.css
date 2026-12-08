@@ -1,0 +1,22 @@
+.filtro-periodo {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+}
+
+.filtro-periodo select {
+    width: auto;
+    min-width: 160px;
+}
+
+.filtro-periodo-obs {
+    color: var(--k-texto-suave);
+    font-size: 12px;
+    white-space: nowrap;
+}
+
+@media (max-width: 768px) {
+    .filtro-periodo-obs {
+        display: none;
+    }
+}

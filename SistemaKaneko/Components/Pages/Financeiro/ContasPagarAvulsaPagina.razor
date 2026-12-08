@@ -80,7 +80,8 @@
         </div>
 
         <div class="table-toolbar">
-            <span class="text-muted">Filtre por fornecedor, situação ou período de vencimento.</span>
+            <FiltroPeriodo Dias="periodo" DiasChanged="AlterarPeriodoAsync"
+                           Observacao="Pendentes aparecem sempre." />
             <span class="result-count">@Filtrados.Count de @(todas?.Count ?? 0) registro(s)</span>
         </div>
 
@@ -552,13 +553,22 @@
         await CarregarFormasPagamentoAsync();
     }
 
+    // Período da lista (Utils/Periodo): o corte é feito no banco ao carregar.
+    private int? periodo = Periodo.Padrao;
+
+    private async Task AlterarPeriodoAsync(int? dias)
+    {
+        periodo = dias;
+        await CarregarAsync();
+    }
+
     private async Task CarregarAsync()
     {
         carregando = true;
 
         try
         {
-            todas = await ContasRepo.GetAllAsync();
+            todas = await ContasRepo.GetAllAsync(Periodo.Desde(periodo));
         }
         catch (Exception ex)
         {

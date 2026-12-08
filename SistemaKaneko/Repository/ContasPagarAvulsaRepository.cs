@@ -49,12 +49,17 @@ public class ContaPagarAvulsaRepository(NpgsqlDataSource db, Banco banco)
 
     // ===================== Consultas =====================
 
-    public async Task<List<ContasPagarAvulsa>> GetAllAsync()
+    // desde: corta as parcelas que venceram antes dessa data (Utils/Periodo); PENDENTE aparece sempre. null = todas.
+    public async Task<List<ContasPagarAvulsa>> GetAllAsync(DateTime? desde = null)
     {
         var lista = new List<ContasPagarAvulsa>();
 
-        await using var cmd = db.CreateCommand(
-            SelectBase + "\nORDER BY data_vencimento, nota_numero, numero_parcela");
+        await using var cmd = db.CreateCommand(SelectBase + """
+
+            WHERE @desde IS NULL OR data_vencimento >= @desde OR situacao IN ('PENDENTE', 'PARCIAL')
+            ORDER BY data_vencimento, nota_numero, numero_parcela
+            """);
+        cmd.Parameters.Add(new NpgsqlParameter("@desde", NpgsqlTypes.NpgsqlDbType.Date) { Value = (object?)desde?.Date ?? DBNull.Value });
 
         await using var rd = await cmd.ExecuteReaderAsync();
 

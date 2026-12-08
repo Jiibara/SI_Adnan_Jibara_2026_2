@@ -14,6 +14,7 @@
         <SearchBox Value="@Filtro"
                    ValueChanged="FiltroChanged"
                    Placeholder="@Placeholder" />
+        @Filtros
         <span class="result-count">@Itens.Count registro(s)</span>
     </div>
 
@@ -55,6 +56,9 @@
     [Parameter] public string Filtro { get; set; } = "";
     [Parameter] public EventCallback<string> FiltroChanged { get; set; }
     [Parameter] public string Placeholder { get; set; } = "Pesquisar...";
+
+    // Controles extras na barra, entre a pesquisa e o contador (ex.: <FiltroPeriodo>).
+    [Parameter] public RenderFragment? Filtros { get; set; }
 
     [Parameter] public bool Carregando { get; set; }
     [Parameter] public string TextoCarregando { get; set; } = "Carregando...";

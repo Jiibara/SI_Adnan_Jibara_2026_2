@@ -1,0 +1,25 @@
+@* Seletor de período das listas de notas, contas e OS (Utils/Periodo).
+   <FiltroPeriodo Dias="dias" DiasChanged="AlterarPeriodoAsync" Observacao="Pendentes aparecem sempre." />
+   A tela guarda os dias (padrão Periodo.Padrao) e recarrega a lista com Periodo.Desde(dias). *@
+
+<div class="filtro-periodo" title="@Observacao">
+    <select class="form-input" value="@(Dias?.ToString() ?? "")" @onchange="AoAlterar" aria-label="Período">
+        @foreach (var (dias, rotulo) in Periodo.Opcoes)
+        {
+            <option value="@(dias?.ToString() ?? "")">@rotulo</option>
+        }
+    </select>
+    @if (!string.IsNullOrEmpty(Observacao))
+    {
+        <span class="filtro-periodo-obs">@Observacao</span>
+    }
+</div>
+
+@code {
+    [Parameter] public int? Dias { get; set; } = Periodo.Padrao;
+    [Parameter] public EventCallback<int?> DiasChanged { get; set; }
+    [Parameter] public string? Observacao { get; set; }
+
+    private Task AoAlterar(ChangeEventArgs e) =>
+        DiasChanged.InvokeAsync(int.TryParse(e.Value?.ToString(), out var d) ? d : null);
+}

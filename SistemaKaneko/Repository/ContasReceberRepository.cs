@@ -15,18 +15,21 @@ public class ContasReceberRepository(NpgsqlDataSource db, Banco banco)
           LEFT JOIN clientes c ON c.id_cliente = cr.id_cliente
         """;
 
-    public async Task<List<ContasReceber>> GetAllAsync()
+    // desde: corta as contas que venceram antes dessa data (Utils/Periodo); PENDENTE aparece sempre. null = todas.
+    public async Task<List<ContasReceber>> GetAllAsync(DateTime? desde = null)
     {
         var lista = new List<ContasReceber>();
 
         await using var cmd = db.CreateCommand($"""
             {SelectBase}
+            WHERE @desde IS NULL OR cr.data_vencimento >= @desde OR cr.situacao = 'PENDENTE'
             ORDER BY cr.data_vencimento,
                      cr.nota_numero,
                      cr.nota_serie,
                      cr.nota_modelo,
                      cr.numero_parcela
             """);
+        cmd.Parameters.Add(new NpgsqlParameter("@desde", NpgsqlTypes.NpgsqlDbType.Date) { Value = (object?)desde?.Date ?? DBNull.Value });
 
         await using var rd = await cmd.ExecuteReaderAsync();
 

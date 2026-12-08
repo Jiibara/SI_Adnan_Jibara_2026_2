@@ -24,6 +24,9 @@ CANCELADA. Pedidos ABERTA, PENDENTE ou PARCIAL podem ser importados na nota de e
 
 ### Fluxo principal
 
+A lista de notas abre com as emitidas nos últimos 90 dias (seletor: 30 dias, 90 dias, 12 meses ou todo o
+período); notas PENDENTE aparecem sempre. O mesmo vale para as notas de saída e de serviço.
+
 1. O usuário clica em "+ Nova Nota" e informa modelo, série, número e fornecedor (a chave da nota).
 2. Opcionalmente, no campo Pedido de compra, clica em "Pesquisar" e escolhe um pedido do fornecedor: os itens são importados.
 3. Informa datas de emissão e chegada, frete (CIF/FOB), transportadora, valores de frete, seguro, outras

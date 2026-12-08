@@ -10,6 +10,9 @@ public class OrdemServicoRepository(NpgsqlDataSource db, Banco banco)
     // Ajuste aqui: páginas, lista de abertas e bloqueio de edição usam esta mesma lista.
     private static readonly string[] TermosSituacaoFechada = ["cancel", "fechad", "entreg", "finaliz", "conclu"];
 
+    // Mesma regra em SQL (~*), para as consultas que separam abertas de fechadas.
+    private static readonly string PadraoFechada = "(" + string.Join("|", TermosSituacaoFechada) + ")";
+
     public static bool SituacaoFechada(string? situacao) =>
         !string.IsNullOrWhiteSpace(situacao) &&
         TermosSituacaoFechada.Any(t => situacao.Contains(t, StringComparison.OrdinalIgnoreCase));
@@ -36,14 +39,22 @@ public class OrdemServicoRepository(NpgsqlDataSource db, Banco banco)
 
     // ───────────────────────── Consultas ─────────────────────────
 
-    public async Task<IEnumerable<OrdemServicos>> ListarAsync()
+    // desde: corta as OS atendidas antes dessa data (Utils/Periodo); OS ainda não fechada (ou sem data)
+    // aparece sempre. null = todas.
+    public async Task<IEnumerable<OrdemServicos>> ListarAsync(DateTime? desde = null)
     {
         var lista = new List<OrdemServicos>();
 
         await using var cmd = db.CreateCommand($"""
             {SelectBase}
+            WHERE @desde IS NULL
+               OR o.data_atendimento IS NULL
+               OR o.data_atendimento >= @desde
+               OR COALESCE(s.situacao_os, '') !~* @padraoFechada
             ORDER BY o.numero_os DESC
             """);
+        cmd.Parameters.Add(new NpgsqlParameter("@desde", NpgsqlTypes.NpgsqlDbType.Date) { Value = (object?)desde?.Date ?? DBNull.Value });
+        cmd.Parameters.AddWithValue("@padraoFechada", PadraoFechada);
         await using var rd = await cmd.ExecuteReaderAsync();
 
         while (await rd.ReadAsync())
@@ -242,7 +253,7 @@ public class OrdemServicoRepository(NpgsqlDataSource db, Banco banco)
             WHERE COALESCE(s.situacao_os, '') !~* @padraoFechada
             ORDER BY o.numero_os DESC
             """);
-        cmd.Parameters.AddWithValue("@padraoFechada", "(" + string.Join("|", TermosSituacaoFechada) + ")");
+        cmd.Parameters.AddWithValue("@padraoFechada", PadraoFechada);
         await using var rd = await cmd.ExecuteReaderAsync();
 
         while (await rd.ReadAsync())

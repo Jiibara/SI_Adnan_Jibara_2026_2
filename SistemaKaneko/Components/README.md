@@ -162,6 +162,29 @@ Os componentes substituem marcação visual repetida. As regras específicas de 
 </TabelaCadastro>
 ```
 
+`Filtros` (opcional) põe controles na barra, entre a pesquisa e o contador.
+
+### FiltroPeriodo (listas que crescem sempre: notas, contas, OS)
+
+Seletor "Últimos 30 dias / 90 dias / 12 meses / Todo o período" (`Utils/Periodo`, padrão 90 dias). A tela guarda
+os dias e recarrega a lista; o corte é feito **no banco** (`ListarAsync(desde)` / `GetAllAsync(..., desde)`), e o
+que está em aberto (nota/conta PENDENTE, OS não fechada) aparece qualquer que seja a data.
+
+```razor
+<TabelaCadastro ...>
+    <Filtros>
+        <FiltroPeriodo Dias="periodo" DiasChanged="AlterarPeriodoAsync" Observacao="Pendentes aparecem sempre." />
+    </Filtros>
+    ...
+</TabelaCadastro>
+
+@code {
+    private int? periodo = Periodo.Padrao;
+    private async Task AlterarPeriodoAsync(int? dias) { periodo = dias; await CarregarAsync(); }
+    // CarregarAsync: await Repo.ListarAsync(Periodo.Desde(periodo))
+}
+```
+
 ### LookupModal (consultas XxxLookup)
 
 ```razor

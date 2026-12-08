@@ -34,6 +34,9 @@
                     TextoCarregando="Carregando ordens de serviço..."
                     TituloVazio="Nenhuma ordem de serviço encontrada"
                     DescricaoVazio="Cadastre uma nova OS ou altere sua pesquisa.">
+        <Filtros>
+            <FiltroPeriodo Dias="periodo" DiasChanged="AlterarPeriodoAsync" Observacao="OS abertas aparecem sempre." />
+        </Filtros>
         <Cabecalho>
             <tr>
                 <th class="text-right">Nº OS</th>
@@ -187,13 +190,22 @@
     private void ConsultarTecnica(int numeroOs) =>
         Nav.NavigateTo($"/ordensservico/tecnica/{numeroOs}?consulta=true");
 
+    // Período da lista (Utils/Periodo): o corte é feito no banco ao carregar.
+    private int? periodo = Periodo.Padrao;
+
+    private async Task AlterarPeriodoAsync(int? dias)
+    {
+        periodo = dias;
+        await CarregarAsync();
+    }
+
     private async Task CarregarAsync()
     {
         carregando = true;
 
         try
         {
-            todos = (await OsRepo.ListarAsync())?.ToList() ?? [];
+            todos = (await OsRepo.ListarAsync(Periodo.Desde(periodo)))?.ToList() ?? [];
         }
         catch (Exception ex)
         {

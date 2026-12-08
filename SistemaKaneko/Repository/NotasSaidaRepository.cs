@@ -53,13 +53,15 @@ public class NotaSaidaRepository(NpgsqlDataSource db, Banco banco)
     public static (string Modelo, string Serie) ModeloSeriePadrao(string tipoNota) =>
         tipoNota == TiposNotaSaida.Servico ? ("SE", "1") : ("55", "1");
 
-    public async Task<List<NotasSaidas>> GetAllAsync(string? tipoNota = null)
+    // desde: corta as notas emitidas antes dessa data (Utils/Periodo); PENDENTE aparece sempre. null = todas.
+    public async Task<List<NotasSaidas>> GetAllAsync(string? tipoNota = null, DateTime? desde = null)
     {
         var list = new List<NotasSaidas>();
 
         await using var cmd = db.CreateCommand($"""
             {SelectBase}
-            WHERE @tipoNota IS NULL OR n.tipo_nota = @tipoNota
+            WHERE (@tipoNota IS NULL OR n.tipo_nota = @tipoNota)
+              AND (@desde IS NULL OR n.data_emissao >= @desde OR n.situacao = 'PENDENTE')
             ORDER BY n.modelo, n.serie, lpad(n.numero, 9, '0') DESC, n.id_cliente
             """);
 
@@ -67,6 +69,7 @@ public class NotaSaidaRepository(NpgsqlDataSource db, Banco banco)
         {
             Value = (object?)tipoNota ?? DBNull.Value
         });
+        cmd.Parameters.Add(new NpgsqlParameter("@desde", NpgsqlTypes.NpgsqlDbType.Date) { Value = (object?)desde?.Date ?? DBNull.Value });
 
         await using var rd = await cmd.ExecuteReaderAsync();
 

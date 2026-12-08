@@ -25,6 +25,9 @@
                     TextoCarregando="Carregando contas a pagar..."
                     TituloVazio="Nenhuma conta a pagar encontrada"
                     DescricaoVazio="As contas são geradas ao confirmar uma nota de entrada ou altere sua pesquisa.">
+        <Filtros>
+            <FiltroPeriodo Dias="periodo" DiasChanged="AlterarPeriodoAsync" Observacao="Pendentes aparecem sempre." />
+        </Filtros>
         <Cabecalho>
             <tr>
                 <th>Nota</th>
@@ -226,13 +229,22 @@
         await CarregarFormasPagamentoAsync();
     }
 
+    // Período da lista (Utils/Periodo): o corte é feito no banco ao carregar.
+    private int? periodo = Periodo.Padrao;
+
+    private async Task AlterarPeriodoAsync(int? dias)
+    {
+        periodo = dias;
+        await CarregarAsync();
+    }
+
     private async Task CarregarAsync()
     {
         carregando = true;
 
         try
         {
-            todas = await ContasPagarRepo.GetAllAsync();
+            todas = await ContasPagarRepo.GetAllAsync(Periodo.Desde(periodo));
         }
         catch (Exception ex)
         {
