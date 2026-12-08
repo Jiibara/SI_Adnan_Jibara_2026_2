@@ -494,27 +494,18 @@
         (todas ?? []).Where(c => SituacaoDe(c) is "PENDENTE" or "PARCIAL" or "VENCIDA")
             .Sum(c => Math.Max(0, c.ValorTotal - c.ValorPago));
 
-    private decimal ValorCalculado => contaPagamento is null
-        ? 0
-        : Math.Round(contaPagamento.ValorOriginal - DescontoCalculado + JurosCalculados + MultaCalculada, 2, MidpointRounding.AwayFromZero);
+    // Mesma conta que o repositório faz ao gravar o pagamento (Utils/EncargosPagamento).
+    private EncargosPagamento.Resultado Encargos => contaPagamento is null
+        ? default
+        : EncargosPagamento.Calcular(
+            contaPagamento.ValorOriginal,
+            contaPagamento.DataVencimento,
+            pagamento.DataPagamento,
+            contaPagamento.PercentualJuros,
+            contaPagamento.PercentualMulta,
+            contaPagamento.PercentualDesconto);
 
-    private decimal DescontoCalculado => contaPagamento is null || pagamento.DataPagamento.Date > contaPagamento.DataVencimento.Date
-        ? 0
-        : Math.Round(contaPagamento.ValorOriginal * contaPagamento.PercentualDesconto / 100m, 2, MidpointRounding.AwayFromZero);
-
-    private decimal JurosCalculados
-    {
-        get
-        {
-            if (contaPagamento is null || pagamento.DataPagamento.Date <= contaPagamento.DataVencimento.Date) return 0;
-            var dias = (pagamento.DataPagamento.Date - contaPagamento.DataVencimento.Date).Days;
-            return Math.Round(contaPagamento.ValorOriginal * contaPagamento.PercentualJuros / 100m * dias / 30m, 2, MidpointRounding.AwayFromZero);
-        }
-    }
-
-    private decimal MultaCalculada => contaPagamento is null || pagamento.DataPagamento.Date <= contaPagamento.DataVencimento.Date
-        ? 0
-        : Math.Round(contaPagamento.ValorOriginal * contaPagamento.PercentualMulta / 100m, 2, MidpointRounding.AwayFromZero);
+    private decimal ValorCalculado => Encargos.Total;
 
     private bool FiltrosAtivos =>
         !string.IsNullOrWhiteSpace(filtro) ||

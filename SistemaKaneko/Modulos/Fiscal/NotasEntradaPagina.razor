@@ -732,8 +732,7 @@
     private static bool EhCancelada(NotasEntradas n) =>
         string.Equals(n.Situacao, "CANCELADA", StringComparison.OrdinalIgnoreCase);
 
-    private static decimal R2(decimal valor) =>
-        Math.Round(valor, 2, MidpointRounding.AwayFromZero);
+    private static decimal R2(decimal valor) => Dinheiro.Arredondar(valor);
 
     // ===================== Adaptadores (ajuste aos nomes reais do seu projeto) =====================
 
@@ -984,15 +983,13 @@
 
     // No rascunho, o desconto em reais é UNITÁRIO. O item salvo mantém o desconto total.
     private void AoMudarQuantidadeOuValor() =>
-        draft.DescontoValor = R2((draft.ValorUnitario ?? 0) * draft.DescontoPercentual / 100m);
+        draft.DescontoValor = CalculoNota.DescontoUnitario(draft.ValorUnitario ?? 0, draft.DescontoPercentual);
 
     private void AoMudarDescontoPercentual() =>
-        draft.DescontoValor = R2((draft.ValorUnitario ?? 0) * draft.DescontoPercentual / 100m);
+        draft.DescontoValor = CalculoNota.DescontoUnitario(draft.ValorUnitario ?? 0, draft.DescontoPercentual);
 
     private void AoMudarDescontoValor() =>
-        draft.DescontoPercentual = (draft.ValorUnitario ?? 0) > 0
-            ? R2(draft.DescontoValor / (draft.ValorUnitario ?? 1) * 100m)
-            : 0;
+        draft.DescontoPercentual = CalculoNota.PercentualDoDesconto(draft.ValorUnitario ?? 0, draft.DescontoValor);
 
     private void AdicionarItem()
     {
@@ -1064,50 +1061,29 @@
 
     private void Recalcular()
     {
-        foreach (var item in form.Itens)
-            item.ValorTotal = R2(Math.Max(0, item.Bruto - item.DescontoValor));
-
-        form.ValorProdutos = R2(form.Itens.Sum(i => i.Bruto));
-        form.ValorDesconto = R2(form.Itens.Sum(i => i.DescontoValor));
-
-        Ratear(form.ValorFrete, (item, valor) => item.RateioFrete = valor);
-        Ratear(form.ValorSeguro, (item, valor) => item.RateioSeguro = valor);
-        Ratear(form.OutrasDespesas, (item, valor) => item.RateioOutras = valor);
-
-        foreach (var item in form.Itens)
-            item.CustoFinal = item.Quantidade > 0
-                ? R2((item.ValorTotal + item.RateioTotal) / item.Quantidade)
-                : item.ValorUnitario;
-
-        form.ValorTotal = R2(
-            form.ValorProdutos - form.ValorDesconto +
-            form.ValorFrete + form.ValorSeguro + form.OutrasDespesas);
-    }
-
-    private void Ratear(decimal total, Action<FormItem, decimal> atribuir)
-    {
-        var liquido = form.Itens.Sum(i => i.ValorTotal);
-
-        if (liquido <= 0)
-        {
-            foreach (var item in form.Itens)
-                atribuir(item, 0);
-
-            return;
-        }
-
-        var restante = total;
+        // Totais, rateio de frete/seguro/outras e custo final: Utils/CalculoNota (testado), a mesma conta
+        // das notas de entrada e de saída e do pedido de compra.
+        var calculo = CalculoNota.Calcular(
+            form.Itens.Select(i => new CalculoNota.Item(i.Quantidade, i.ValorUnitario, i.DescontoValor)).ToList(),
+            form.ValorFrete,
+            form.ValorSeguro,
+            form.OutrasDespesas);
 
         for (var indice = 0; indice < form.Itens.Count; indice++)
         {
             var item = form.Itens[indice];
-            var valor = indice == form.Itens.Count - 1
-                ? restante
-                : R2(total * item.ValorTotal / liquido);
+            var calculado = calculo.Itens[indice];
 
-            restante -= valor;
-            atribuir(item, valor);
+            item.ValorTotal = calculado.ValorTotal;
+            item.RateioFrete = calculado.RateioFrete;
+            item.RateioSeguro = calculado.RateioSeguro;
+            item.RateioOutras = calculado.RateioOutras;
+            item.CustoFinal = calculado.CustoFinal;
         }
+
+        form.ValorProdutos = calculo.ValorProdutos;
+        form.ValorDesconto = calculo.ValorDesconto;
+        form.ValorTotal = calculo.ValorTotal;
     }
 
     // ===================== Parcelas (pré-visualização, não são gravadas) =====================
@@ -1168,7 +1144,7 @@
     }
 
     private decimal PercentualParcela(ParcelaPreview parcela) =>
-        form.ValorTotal > 0 ? R2(parcela.Valor / form.ValorTotal * 100m) : 0;
+        CalculoNota.Percentual(parcela.Valor, form.ValorTotal);
 
     private void AoMudarVencimento(ParcelaPreview parcela, DateTime? data)
     {

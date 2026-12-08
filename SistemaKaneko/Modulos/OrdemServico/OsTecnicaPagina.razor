@@ -1819,12 +1819,12 @@
 
         // R$ de desconto por unidade.
         public decimal DescontoUnitario => Modo == ModoDesconto.Percentual
-            ? Math.Round(ValorUnitario * DescontoPercentual / 100m, 2)
+            ? CalculoNota.DescontoUnitario(ValorUnitario, DescontoPercentual)
             : Math.Min(DescontoFixo, Math.Max(ValorUnitario, 0));
 
         public decimal PercentualExibido => Modo == ModoDesconto.Percentual
             ? DescontoPercentual
-            : ValorUnitario > 0 ? Math.Round(DescontoUnitario / ValorUnitario * 100m, 2) : 0;
+            : CalculoNota.PercentualDoDesconto(ValorUnitario, DescontoUnitario);
 
         public decimal Bruto => Quantidade * ValorUnitario;
         public decimal DescontoTotal => Quantidade * DescontoUnitario;

@@ -237,21 +237,14 @@ public class ContaPagarAvulsaRepository(NpgsqlDataSource db, Banco banco)
                 throw new InvalidOperationException(
                     "A data de pagamento não pode ser anterior à data de emissão.");
 
-            var diasAtraso = Math.Max((pagamento - conta.DataVencimento.Date).Days, 0);
-
-            decimal desconto = 0, juros = 0, multa = 0;
-
-            if (diasAtraso > 0)
-            {
-                multa = Math.Round(conta.ValorOriginal * conta.PercentualMulta / 100m, 2, MidpointRounding.AwayFromZero);
-                juros = Math.Round(conta.ValorOriginal * conta.PercentualJuros / 100m * diasAtraso / 30m, 2, MidpointRounding.AwayFromZero);
-            }
-            else
-            {
-                desconto = Math.Round(conta.ValorOriginal * conta.PercentualDesconto / 100m, 2, MidpointRounding.AwayFromZero);
-            }
-
-            var valorFinal = Math.Round(conta.ValorOriginal - desconto + juros + multa, 2, MidpointRounding.AwayFromZero);
+            // Mesma conta que a tela mostra antes de confirmar.
+            var (desconto, juros, multa, valorFinal, _) = SistemaKaneko.Utils.EncargosPagamento.Calcular(
+                conta.ValorOriginal,
+                conta.DataVencimento,
+                pagamento,
+                conta.PercentualJuros,
+                conta.PercentualMulta,
+                conta.PercentualDesconto);
 
             if (valorFinal <= 0)
                 throw new InvalidOperationException("O valor final do pagamento deve ser maior que zero.");
