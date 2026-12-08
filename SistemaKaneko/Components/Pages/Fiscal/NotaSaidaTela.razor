@@ -1049,7 +1049,7 @@
             return;
         }
 
-        if (draft.DescontoPercentual > 100 || draft.DescontoValor > (draft.ValorUnitario ?? 0))
+        if (draft.DescontoPercentual > 100 || draft.DescontoValor > draft.ValorUnitario.Value)
         {
             MostrarToast("O desconto unitário não pode ser maior que o valor unitário do item.", false);
             return;

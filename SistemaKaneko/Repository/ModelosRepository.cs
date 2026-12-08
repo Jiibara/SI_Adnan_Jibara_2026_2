@@ -100,7 +100,7 @@ public class ModelosRepository(NpgsqlDataSource db, Banco banco)
     private static Modelos Mapear(NpgsqlDataReader rd) => new()
     {
         IdModelo = rd.GetInt32(rd.GetOrdinal("id_modelo")),
-        Modelo = rd.IsDBNull(rd.GetOrdinal("modelo")) ? null : rd.GetString(rd.GetOrdinal("modelo")),
+        Modelo = rd.IsDBNull(rd.GetOrdinal("modelo")) ? "" : rd.GetString(rd.GetOrdinal("modelo")),
         IdMarca = rd.GetInt32(rd.GetOrdinal("id_marca")),
         Ativo = rd.IsDBNull(rd.GetOrdinal("ativo")) ? null : rd.GetBoolean(rd.GetOrdinal("ativo")),
         DataCriacao = rd.GetDateTime(rd.GetOrdinal("data_criacao")),

@@ -8,7 +8,7 @@
         public decimal? ValorUnitario { get; set; }
         public decimal DescontoPercentual { get; set; }
         public decimal DescontoValor {  get; set; }
-        public string Tecnico { get; set; }
+        public string? Tecnico { get; set; }
         public int IdFuncionario { get; set; }
         //public DateTime HoraFim { get; set; }
         //public bool Checagem { get; set; }

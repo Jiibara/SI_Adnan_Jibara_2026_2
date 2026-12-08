@@ -313,8 +313,8 @@ public class CompraRepository(NpgsqlDataSource db, Banco banco)
         Produto = new Produtos
         {
             IdProduto = rd.GetInt32(rd.GetOrdinal("id_produto")),
-            Produto = rd.IsDBNull(rd.GetOrdinal("produto")) ? null : rd.GetString(rd.GetOrdinal("produto")),
-            Unidade = rd.IsDBNull(rd.GetOrdinal("unidade")) ? null : rd.GetString(rd.GetOrdinal("unidade"))
+            Produto = rd.IsDBNull(rd.GetOrdinal("produto")) ? "" : rd.GetString(rd.GetOrdinal("produto")),
+            Unidade = rd.IsDBNull(rd.GetOrdinal("unidade")) ? "" : rd.GetString(rd.GetOrdinal("unidade"))
         }
     };
 }

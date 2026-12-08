@@ -339,7 +339,7 @@
         }
         catch (Exception ex)
         {
-            Logger.LogError(ex, "Falha ao registrar recebimento da nota {Numero}", contaRecebimento.NotaNumero);
+            Logger.LogError(ex, "Falha ao registrar recebimento da nota {Numero}", contaRecebimento?.NotaNumero);
             MostrarToast("Não foi possível registrar o recebimento.", false);
         }
         finally

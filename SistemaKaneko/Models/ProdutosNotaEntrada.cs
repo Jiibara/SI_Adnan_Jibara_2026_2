@@ -2,9 +2,9 @@
 {
     public class ProdutosNotaEntrada
     {
-        public string Numero { get; set; }
-        public string Modelo { get; set; }
-        public string Serie { get; set; }
+        public string Numero { get; set; } = "";
+        public string Modelo { get; set; } = "";
+        public string Serie { get; set; } = "";
         public int IdFornecedor { get; set; }
         public int IdProduto { get; set; }
         public int Quantidade { get; set; }

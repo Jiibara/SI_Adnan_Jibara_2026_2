@@ -3,6 +3,8 @@
   <PropertyGroup>
     <TargetFramework>net8.0</TargetFramework>
     <Nullable>enable</Nullable>
+    <!-- Aviso de nulabilidade quebra o build: o projeto está sem nenhum (2026-12-08); mantenha assim. -->
+    <WarningsAsErrors>$(WarningsAsErrors);nullable</WarningsAsErrors>
     <ImplicitUsings>enable</ImplicitUsings>
     <UserSecretsId>sistemakaneko-6f1c2a7e-email</UserSecretsId>
   </PropertyGroup>

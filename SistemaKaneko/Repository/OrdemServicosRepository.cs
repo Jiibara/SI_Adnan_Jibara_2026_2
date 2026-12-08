@@ -789,7 +789,7 @@ public class OrdemServicoRepository(NpgsqlDataSource db, Banco banco)
         Cliente = rd.IsDBNull(rd.GetOrdinal("id_cliente")) ? null : new Clientes
         {
             IdCliente = rd.GetInt32(rd.GetOrdinal("id_cliente")),
-            Cliente = Str(rd, "cliente_nome")
+            Cliente = Str(rd, "cliente_nome") ?? ""
         },
         Aparelho = rd.IsDBNull(rd.GetOrdinal("id_aparelho")) ? null : new Aparelhos
         {
@@ -823,7 +823,7 @@ public class OrdemServicoRepository(NpgsqlDataSource db, Banco banco)
         Servicos = new Servicos
         {
             IdServico = rd.GetInt32(rd.GetOrdinal("id_servico")),
-            Servico = Str(rd, "servico")
+            Servico = Str(rd, "servico") ?? ""
         }
     };
 
@@ -837,7 +837,7 @@ public class OrdemServicoRepository(NpgsqlDataSource db, Banco banco)
         Defeito = new Defeitos
         {
             IdDefeito = rd.GetInt32(rd.GetOrdinal("id_defeito")),
-            Defeito = Str(rd, "defeito")
+            Defeito = Str(rd, "defeito") ?? ""
         }
     };
 
@@ -856,8 +856,8 @@ public class OrdemServicoRepository(NpgsqlDataSource db, Banco banco)
         Produto = new Produtos
         {
             IdProduto = rd.GetInt32(rd.GetOrdinal("id_produto")),
-            Produto = Str(rd, "produto"),
-            Unidade = Str(rd, "unidade")
+            Produto = Str(rd, "produto") ?? "",
+            Unidade = Str(rd, "unidade") ?? ""
         }
     };
 
@@ -873,8 +873,8 @@ public class OrdemServicoRepository(NpgsqlDataSource db, Banco banco)
         Produto = new Produtos
         {
             IdProduto = rd.GetInt32(rd.GetOrdinal("id_produto")),
-            Produto = Str(rd, "produto"),
-            Unidade = Str(rd, "unidade"),
+            Produto = Str(rd, "produto") ?? "",
+            Unidade = Str(rd, "unidade") ?? "",
             IdCategoriaProduto = Val<int>(rd, "id_categoria_produto") ?? 0
         }
     };

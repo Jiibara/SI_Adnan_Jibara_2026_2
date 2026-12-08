@@ -2,9 +2,9 @@
 {
     public class ContasReceber
     {
-        public string NotaNumero { get; set; }
-        public string NotaModelo { get; set; }
-        public string NotaSerie { get; set; }
+        public string NotaNumero { get; set; } = "";
+        public string NotaModelo { get; set; } = "";
+        public string NotaSerie { get; set; } = "";
         public int IdCliente { get; set; }
         public int NumeroParcela { get; set; }
         public int TotalParcelas { get; set; }

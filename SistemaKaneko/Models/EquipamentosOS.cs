@@ -5,7 +5,7 @@
         public int NumeroOs { get; set; }
         public int IdProduto { get; set; }
         public int Quantidade { get; set; }
-        public string Observacao { get; set; }
+        public string? Observacao { get; set; }
         public DateTime DataCriacao { get; set; }
         public DateTime DataUltimaAlteracao { get; set; }
         public int? IdUsuarioUltimaAlteracao { get; set; }

@@ -2,9 +2,9 @@
 {
     public class ProdutosNfe
     {
-        public string Numero { get; set; }
-        public string Serie { get; set; }
-        public string Modelo { get; set; }
+        public string Numero { get; set; } = "";
+        public string Serie { get; set; } = "";
+        public string Modelo { get; set; } = "";
         public int IdFornecedor { get; set; }
         public int IdProduto { get; set; }
         public string? CSOSN { get; set; }

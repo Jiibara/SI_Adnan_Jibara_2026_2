@@ -3,9 +3,9 @@
     public class MovimentosEstoque
     {
         public string Tipo { get; set; } = string.Empty;
-        public string Numero { get; set; }
-        public string Modelo { get; set; }
-        public string Serie { get; set; }
+        public string Numero { get; set; } = "";
+        public string Modelo { get; set; } = "";
+        public string Serie { get; set; } = "";
         public int IdParceiro { get; set; }
         public int IdProduto { get; set; }
         public decimal Quantidade { get; set; }

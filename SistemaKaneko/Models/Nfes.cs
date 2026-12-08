@@ -2,9 +2,9 @@
 {
     public class Nfes
     {
-        public string Numero { get; set; }
-        public string Serie { get; set; }
-        public string Modelo { get; set; }
+        public string Numero { get; set; } = "";
+        public string Serie { get; set; } = "";
+        public string Modelo { get; set; } = "";
         public int IdFornecedor { get; set; }
         public int? Pagina { get; set; }
         public string? NatOper { get; set; }

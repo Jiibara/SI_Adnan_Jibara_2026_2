@@ -105,7 +105,7 @@ public class CidadesRepository(NpgsqlDataSource db, Banco banco)
         {
             IdEstado = rd.GetInt32(rd.GetOrdinal("id_estado")),
             Uf = rd.IsDBNull(rd.GetOrdinal("uf")) ? null : rd.GetString(rd.GetOrdinal("uf")).TrimEnd(),
-            Estado = rd.IsDBNull(rd.GetOrdinal("estado")) ? null : rd.GetString(rd.GetOrdinal("estado")),
+            Estado = rd.IsDBNull(rd.GetOrdinal("estado")) ? "" : rd.GetString(rd.GetOrdinal("estado")),
             IdPais = rd.IsDBNull(rd.GetOrdinal("id_pais")) ? 0 : rd.GetInt32(rd.GetOrdinal("id_pais")),
             Ativo = rd.IsDBNull(rd.GetOrdinal("estado_ativo")) ? null : rd.GetBoolean(rd.GetOrdinal("estado_ativo"))
         }

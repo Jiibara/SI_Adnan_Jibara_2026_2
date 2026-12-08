@@ -540,7 +540,7 @@ public class NotaEntradaRepository(NpgsqlDataSource db, Banco banco)
         {
             IdProduto = rd.GetInt32(rd.GetOrdinal("prod_id")),
             Produto = rd.GetString(rd.GetOrdinal("prod_nome")),
-            Unidade = rd.IsDBNull(rd.GetOrdinal("prod_unidade")) ? null : rd.GetString(rd.GetOrdinal("prod_unidade")),
+            Unidade = rd.IsDBNull(rd.GetOrdinal("prod_unidade")) ? "" : rd.GetString(rd.GetOrdinal("prod_unidade")),
             Ativo = !rd.IsDBNull(rd.GetOrdinal("prod_ativo")) && rd.GetBoolean(rd.GetOrdinal("prod_ativo"))
         }
     };

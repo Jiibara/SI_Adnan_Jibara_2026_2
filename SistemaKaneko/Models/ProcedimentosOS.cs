@@ -4,7 +4,7 @@
     {
         public int NumeroOS { get; set; }
         public int IdProcedimento { get; set; }
-        public string Tecnico { get; set; }
+        public string? Tecnico { get; set; }
         public DateTime HoraFim { get; set; }
         public bool Checagem { get; set; }
         public string Posicao { get; set; } = "";

@@ -693,7 +693,7 @@ public class NotaSaidaRepository(NpgsqlDataSource db, Banco banco)
             CondicaoPagamento = rd.IsDBNull(O("cond_id")) ? null : new CondicaoPagamentos
             {
                 IdCondicaoPagamento = rd.GetInt32(O("cond_id")),
-                CondicaoPagamento = rd.IsDBNull(O("cond_nome")) ? null : rd.GetString(O("cond_nome"))
+                CondicaoPagamento = rd.IsDBNull(O("cond_nome")) ? "" : rd.GetString(O("cond_nome"))
             },
 
             Transportador = rd.IsDBNull(O("transp_id")) ? null : new Transportadores
@@ -730,7 +730,7 @@ public class NotaSaidaRepository(NpgsqlDataSource db, Banco banco)
             {
                 IdProduto = rd.GetInt32(O("prod_id")),
                 Produto = rd.GetString(O("prod_nome")),
-                Unidade = rd.IsDBNull(O("prod_unidade")) ? null : rd.GetString(O("prod_unidade")),
+                Unidade = rd.IsDBNull(O("prod_unidade")) ? "" : rd.GetString(O("prod_unidade")),
                 Ativo = !rd.IsDBNull(O("prod_ativo")) && rd.GetBoolean(O("prod_ativo"))
             }
         };

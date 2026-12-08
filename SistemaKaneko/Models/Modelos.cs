@@ -3,7 +3,7 @@
     public class Modelos
     {
         public int IdModelo { get; set; }
-        public string Modelo { get; set; }  
+        public string Modelo { get; set; } = "";  
         public int IdMarca { get; set; }
         public bool? Ativo { get; set; }
         public DateTime DataCriacao { get; set; }

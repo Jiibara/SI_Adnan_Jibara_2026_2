@@ -4,7 +4,7 @@
     {
         public int IdProduto { get; set; }
         public string Produto { get; set; } = "";
-        public string Unidade { get; set; }
+        public string Unidade { get; set; } = "";
         public int IdMarca { get; set; }
         public int IdCategoriaProduto { get; set; }
         public decimal PrecoCompra { get; set; }

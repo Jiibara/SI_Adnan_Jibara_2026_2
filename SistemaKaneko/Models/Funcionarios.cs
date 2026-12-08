@@ -3,7 +3,7 @@
     public class Funcionarios
     {
         public int IdFuncionario { get; set; }
-        public string TipoPessoa { get; set; }
+        public string TipoPessoa { get; set; } = "PF";
         public string Funcionario { get; set; } = "";
         public string Apelido { get; set; } = "";
         public string? Logradouro { get; set; }
@@ -16,11 +16,11 @@
         public string? Email { get; set; }
         public string? RgInscEst { get; set; }
         public string? CpfCnpj { get; set; }
-        public string TipoCnh { get; set; }
+        public string? TipoCnh { get; set; }
         public int NumeroCnh { get; set; }
         public DateOnly? ValidadeCnh { get; set; }
         public DateOnly? DataNascimento { get; set; }
-        public string Sexo { get; set; }
+        public string? Sexo { get; set; }
         public DateOnly? DataAdmissao { get; set; }
         public DateOnly? DataDemissao { get; set; }
         public decimal Salario { get; set; }

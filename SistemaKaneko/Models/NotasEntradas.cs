@@ -2,9 +2,9 @@
 {
     public class NotasEntradas
     {
-        public string Numero { get; set; }
-        public string Serie { get; set; }
-        public string Modelo { get; set; }
+        public string Numero { get; set; } = "";
+        public string Serie { get; set; } = "";
+        public string Modelo { get; set; } = "";
         public int IdFornecedor { get; set; }
         public DateTime DataEmissao { get; set; }
         public DateTime? DataChegada { get; set; }

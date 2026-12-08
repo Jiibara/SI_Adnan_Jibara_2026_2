@@ -338,7 +338,7 @@
         }
         catch (Exception ex)
         {
-            Logger.LogError(ex, "Falha ao registrar pagamento da nota {Numero}", contaPagamento.NotaNumero);
+            Logger.LogError(ex, "Falha ao registrar pagamento da nota {Numero}", contaPagamento?.NotaNumero);
             MostrarToast("Não foi possível registrar o pagamento.", false);
         }
         finally

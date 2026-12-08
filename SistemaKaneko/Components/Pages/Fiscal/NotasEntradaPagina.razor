@@ -826,7 +826,7 @@
                 return;
             }
 
-            form = await MontarFormAsync(nota);
+            form = MontarForm(nota);
             draft = new ItemDraft();
             cancelando = modoCancelamento;
             motivoCancelamento = "";
@@ -843,7 +843,7 @@
         }
     }
 
-    private async Task<FormNota> MontarFormAsync(NotasEntradas nota)
+    private FormNota MontarForm(NotasEntradas nota)
     {
         var itens = (nota.Produtos ?? []).Select(p => new FormItem
         {
@@ -1013,7 +1013,7 @@
             return;
         }
 
-        if (draft.DescontoPercentual > 100 || draft.DescontoValor > (draft.ValorUnitario ?? 0))
+        if (draft.DescontoPercentual > 100 || draft.DescontoValor > draft.ValorUnitario.Value)
         {
             MostrarToast("O desconto unitário não pode ser maior que o valor unitário do produto.", false);
             return;
