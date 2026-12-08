@@ -57,7 +57,7 @@ sequenceDiagram
     U->>L: escolhe a OS
     L-->>T: cliente + serviços da OS
     U->>T: condição de pagamento, situação CONFERIDA, Salvar
-    T->>N: CreateAsync(nota com NumeroOs)
+    T->>N: InserirAsync(nota com NumeroOs)
     N->>DB: advisory lock + próximo número (modelo/série)
     N->>DB: OS FOR UPDATE: fechada? mesmo cliente? já tem nota?
     N->>DB: INSERT notas_saida + servicos_nf_saida

@@ -246,7 +246,7 @@
 
         try
         {
-            todas = await ContasReceberRepo.GetAllAsync(Periodo.Desde(periodo));
+            todas = await ContasReceberRepo.ListarAsync(Periodo.Desde(periodo));
         }
         catch (Exception ex)
         {

@@ -210,18 +210,18 @@ public class OrdemServicoTestes(BancoTeste banco)
         banco.Exigir();
         var os = await AbrirOsAsync("FECHADA");
 
-        var primeira = await Notas().CreateAsync(await NotaServicoAsync(os));
+        var primeira = await Notas().InserirAsync(await NotaServicoAsync(os));
         Assert.DoesNotContain(await Repo().ListarFaturaveisAsync(TiposNotaSaida.Servico), o => o.NumeroOs == os.NumeroOs);
 
         var ex = await Assert.ThrowsAsync<InvalidOperationException>(async () =>
-            await Notas().CreateAsync(await NotaServicoAsync(os)));
+            await Notas().InserirAsync(await NotaServicoAsync(os)));
         Assert.Equal($"A OS {os.NumeroOs} já tem a nota de serviço {primeira.Numero}/1.", ex.Message);
 
         // Cancelada a nota, a OS volta a ser faturável e aceita outra.
         await Notas().CancelarAsync(primeira.Numero, primeira.Modelo, primeira.Serie, primeira.IdCliente, "TESTE");
         Assert.Contains(await Repo().ListarFaturaveisAsync(TiposNotaSaida.Servico), o => o.NumeroOs == os.NumeroOs);
 
-        var segunda = await Notas().CreateAsync(await NotaServicoAsync(os));
+        var segunda = await Notas().InserirAsync(await NotaServicoAsync(os));
         Assert.NotEqual(primeira.Numero, segunda.Numero);
     }
 
@@ -231,19 +231,19 @@ public class OrdemServicoTestes(BancoTeste banco)
         banco.Exigir();
         var aberta = await AbrirOsAsync("ABERTA");
         var ex = await Assert.ThrowsAsync<InvalidOperationException>(async () =>
-            await Notas().CreateAsync(await NotaServicoAsync(aberta)));
+            await Notas().InserirAsync(await NotaServicoAsync(aberta)));
         Assert.StartsWith($"A OS {aberta.NumeroOs} está com situação ABERTA ", ex.Message);
         Assert.EndsWith(". Só OS fechada pode gerar nota.", ex.Message);
 
         var cancelada = await AbrirOsAsync("CANCELADA");
         ex = await Assert.ThrowsAsync<InvalidOperationException>(async () =>
-            await Notas().CreateAsync(await NotaServicoAsync(cancelada)));
+            await Notas().InserirAsync(await NotaServicoAsync(cancelada)));
         Assert.EndsWith(". Só OS fechada pode gerar nota.", ex.Message);
 
         var fechada = await AbrirOsAsync("FECHADA");
         var outroCliente = await Cenario.CriarClienteAsync(banco.Db);
         ex = await Assert.ThrowsAsync<InvalidOperationException>(async () =>
-            await Notas().CreateAsync(await NotaServicoAsync(fechada, outroCliente)));
+            await Notas().InserirAsync(await NotaServicoAsync(fechada, outroCliente)));
         Assert.Equal($"A nota precisa ser do mesmo cliente da OS {fechada.NumeroOs}.", ex.Message);
     }
 
@@ -262,7 +262,7 @@ public class OrdemServicoTestes(BancoTeste banco)
         }
 
         var comNota = await AbrirOsAsync("FECHADA");
-        await Notas().CreateAsync(await NotaServicoAsync(comNota));
+        await Notas().InserirAsync(await NotaServicoAsync(comNota));
 
         var ex = await Assert.ThrowsAsync<PostgresException>(() => Repo().ExcluirAsync(comNota.NumeroOs));
         Assert.Equal(PostgresErrorCodes.ForeignKeyViolation, ex.SqlState);

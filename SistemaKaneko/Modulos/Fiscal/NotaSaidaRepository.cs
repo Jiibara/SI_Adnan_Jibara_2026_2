@@ -54,7 +54,7 @@ public class NotaSaidaRepository(NpgsqlDataSource db, Banco banco)
         tipoNota == TiposNotaSaida.Servico ? ("SE", "1") : ("55", "1");
 
     // desde: corta as notas emitidas antes dessa data (Utils/Periodo); PENDENTE aparece sempre. null = todas.
-    public async Task<List<NotasSaidas>> GetAllAsync(string? tipoNota = null, DateTime? desde = null)
+    public async Task<List<NotasSaidas>> ListarAsync(string? tipoNota = null, DateTime? desde = null)
     {
         var list = new List<NotasSaidas>();
 
@@ -79,7 +79,7 @@ public class NotaSaidaRepository(NpgsqlDataSource db, Banco banco)
         return list;
     }
 
-    public async Task<List<NotasSaidas>> GetByClienteAsync(int idCliente)
+    public async Task<List<NotasSaidas>> ListarPorClienteAsync(int idCliente)
     {
         var list = new List<NotasSaidas>();
 
@@ -99,7 +99,7 @@ public class NotaSaidaRepository(NpgsqlDataSource db, Banco banco)
         return list;
     }
 
-    public async Task<NotasSaidas?> GetByIdAsync(string numero, string modelo, string serie, int idCliente)
+    public async Task<NotasSaidas?> ObterAsync(string numero, string modelo, string serie, int idCliente)
     {
         NotasSaidas? nota;
 
@@ -144,7 +144,7 @@ public class NotaSaidaRepository(NpgsqlDataSource db, Banco banco)
     }
 
     // O número da nota é gerado aqui (body.Numero é ignorado e preenchido no retorno).
-    public async Task<NotasSaidas> CreateAsync(NotasSaidas body)
+    public async Task<NotasSaidas> InserirAsync(NotasSaidas body)
     {
         body.Situacao = "PENDENTE";
         ValidarItens(body);
@@ -179,7 +179,7 @@ public class NotaSaidaRepository(NpgsqlDataSource db, Banco banco)
         return body;
     }
 
-    public async Task UpdateAsync(NotasSaidas body)
+    public async Task AtualizarAsync(NotasSaidas body)
     {
         body.Situacao = "PENDENTE";
 
@@ -354,7 +354,7 @@ public class NotaSaidaRepository(NpgsqlDataSource db, Banco banco)
         });
     }
 
-    public async Task DeleteAsync(string numero, string modelo, string serie, int idCliente)
+    public async Task ExcluirAsync(string numero, string modelo, string serie, int idCliente)
     {
         await banco.TransacaoAsync(async (con, tx) =>
         {

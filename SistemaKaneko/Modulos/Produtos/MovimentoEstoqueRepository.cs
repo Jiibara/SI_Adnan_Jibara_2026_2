@@ -14,7 +14,7 @@ namespace SistemaKaneko.Data
             FROM movimento_estoque m
             LEFT JOIN produtos p ON p.id_produto = m.id_produto";
 
-        public async Task<IEnumerable<MovimentosEstoque>> GetAllAsync()
+        public async Task<IEnumerable<MovimentosEstoque>> ListarAsync()
         {
             var list = new List<MovimentosEstoque>();
 
@@ -29,7 +29,7 @@ namespace SistemaKaneko.Data
             return list;
         }
 
-        public async Task<IEnumerable<MovimentosEstoque>> GetByProdutoAsync(int idProduto)
+        public async Task<IEnumerable<MovimentosEstoque>> ListarPorProdutoAsync(int idProduto)
         {
             var list = new List<MovimentosEstoque>();
 
@@ -46,15 +46,15 @@ namespace SistemaKaneko.Data
             return list;
         }
 
-        public Task<IEnumerable<MovimentosEstoque>> GetByNotaEntradaAsync(
+        public Task<IEnumerable<MovimentosEstoque>> ListarPorNotaEntradaAsync(
             string numero, string modelo, string serie, int idFornecedor) =>
-            GetByNotaAsync("ENTRADA", numero, modelo, serie, idFornecedor);
+            ListarPorNotaAsync("ENTRADA", numero, modelo, serie, idFornecedor);
 
-        public Task<IEnumerable<MovimentosEstoque>> GetByNotaSaidaAsync(
+        public Task<IEnumerable<MovimentosEstoque>> ListarPorNotaSaidaAsync(
             string numero, string modelo, string serie, int idCliente) =>
-            GetByNotaAsync("SAIDA", numero, modelo, serie, idCliente);
+            ListarPorNotaAsync("SAIDA", numero, modelo, serie, idCliente);
 
-        private async Task<IEnumerable<MovimentosEstoque>> GetByNotaAsync(
+        private async Task<IEnumerable<MovimentosEstoque>> ListarPorNotaAsync(
             string tipo, string numero, string modelo, string serie, int idParceiro)
         {
             var list = new List<MovimentosEstoque>();

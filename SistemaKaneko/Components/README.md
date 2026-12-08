@@ -167,7 +167,7 @@ Os componentes substituem marcação visual repetida. As regras específicas de 
 ### FiltroPeriodo (listas que crescem sempre: notas, contas, OS)
 
 Seletor "Últimos 30 dias / 90 dias / 12 meses / Todo o período" (`Utils/Periodo`, padrão 90 dias). A tela guarda
-os dias e recarrega a lista; o corte é feito **no banco** (`ListarAsync(desde)` / `GetAllAsync(..., desde)`), e o
+os dias e recarrega a lista; o corte é feito **no banco** (`ListarAsync(desde)`; nas notas de saída, `ListarAsync(tipoNota, desde)`), e o
 que está em aberto (nota/conta PENDENTE, OS não fechada) aparece qualquer que seja a data.
 
 ```razor

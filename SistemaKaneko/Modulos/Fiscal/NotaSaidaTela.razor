@@ -803,7 +803,7 @@
 
         try
         {
-            todos = (await NotasRepo.GetAllAsync(TipoNota, Periodo.Desde(periodo)))?.ToList() ?? [];
+            todos = (await NotasRepo.ListarAsync(TipoNota, Periodo.Desde(periodo)))?.ToList() ?? [];
         }
         catch (Exception ex)
         {
@@ -851,7 +851,7 @@
     {
         try
         {
-            var nota = await NotasRepo.GetByIdAsync(
+            var nota = await NotasRepo.ObterAsync(
                 resumo.Numero, resumo.Modelo, resumo.Serie, resumo.IdCliente);
 
             if (nota is null)
@@ -1311,9 +1311,9 @@
             };
 
             if (cadastro)
-                numero = (await NotasRepo.CreateAsync(nota)).Numero;
+                numero = (await NotasRepo.InserirAsync(nota)).Numero;
             else
-                await NotasRepo.UpdateAsync(nota);
+                await NotasRepo.AtualizarAsync(nota);
 
             if (conferir)
             {

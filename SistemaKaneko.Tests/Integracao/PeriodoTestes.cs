@@ -53,13 +53,13 @@ public class PeriodoTestes(BancoTeste banco)
         bool TemContaDa(IEnumerable<ContasPagar> l, string numero) =>
             l.Any(c => c.IdFornecedor == fornecedor && c.NotaNumero == numero);
 
-        var lista = await contas.GetAllAsync(Desde90);
+        var lista = await contas.ListarAsync(Desde90);
         Assert.True(TemContaDa(lista, "2"));
         Assert.True(TemContaDa(lista, "3"));
 
         await contas.PagarAsync("2", "55", "1", fornecedor, 1, DateTime.Today, await Cenario.CriarFormaPagamentoAsync(banco.Db));
-        Assert.False(TemContaDa(await contas.GetAllAsync(Desde90), "2"));
-        Assert.True(TemContaDa(await contas.GetAllAsync(), "2"));
+        Assert.False(TemContaDa(await contas.ListarAsync(Desde90), "2"));
+        Assert.True(TemContaDa(await contas.ListarAsync(), "2"));
     }
 
     [SkippableFact]

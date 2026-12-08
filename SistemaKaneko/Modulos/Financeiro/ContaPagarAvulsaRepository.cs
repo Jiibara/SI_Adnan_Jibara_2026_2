@@ -6,7 +6,7 @@ namespace SistemaKaneko.Data;
 // Regras de situação:
 //  - Toda conta nasce PENDENTE, sem pagamento registrado.
 //  - Só PagarAsync registra pagamento (valor pago, juros, multa, desconto, data) e muda para PAGA.
-//  - UpdateAsync altera apenas os dados planejados (valores, datas, forma prevista, observações).
+//  - AtualizarAsync altera apenas os dados planejados (valores, datas, forma prevista, observações).
 // Toda gravação passa por Banco.TransacaoAsync (auditoria) e trava a linha com FOR UPDATE
 // antes de conferir a situação, para que dois usuários não alterem a mesma parcela ao mesmo tempo.
 public class ContaPagarAvulsaRepository(NpgsqlDataSource db, Banco banco)
@@ -50,7 +50,7 @@ public class ContaPagarAvulsaRepository(NpgsqlDataSource db, Banco banco)
     // ===================== Consultas =====================
 
     // desde: corta as parcelas que venceram antes dessa data (Utils/Periodo); PENDENTE aparece sempre. null = todas.
-    public async Task<List<ContasPagarAvulsa>> GetAllAsync(DateTime? desde = null)
+    public async Task<List<ContasPagarAvulsa>> ListarAsync(DateTime? desde = null)
     {
         var lista = new List<ContasPagarAvulsa>();
 
@@ -69,7 +69,7 @@ public class ContaPagarAvulsaRepository(NpgsqlDataSource db, Banco banco)
         return lista;
     }
 
-    public async Task<ContasPagarAvulsa?> GetByIdAsync(
+    public async Task<ContasPagarAvulsa?> ObterAsync(
         string notaNumero, string notaModelo, string notaSerie, int idFornecedor, int numeroParcela)
     {
         await using var cmd = db.CreateCommand(SelectBase + WhereChave);
@@ -79,7 +79,7 @@ public class ContaPagarAvulsaRepository(NpgsqlDataSource db, Banco banco)
         return await rd.ReadAsync() ? Map(rd) : null;
     }
 
-    public async Task<List<ContasPagarAvulsa>> GetByFornecedorAsync(int idFornecedor)
+    public async Task<List<ContasPagarAvulsa>> ListarPorFornecedorAsync(int idFornecedor)
     {
         var lista = new List<ContasPagarAvulsa>();
 
@@ -98,7 +98,7 @@ public class ContaPagarAvulsaRepository(NpgsqlDataSource db, Banco banco)
 
     // ===================== Inclusão =====================
 
-    public async Task<ContasPagarAvulsa> CreateAsync(ContasPagarAvulsa body)
+    public async Task<ContasPagarAvulsa> InserirAsync(ContasPagarAvulsa body)
     {
         PrepararNova(body);
 
@@ -110,7 +110,7 @@ public class ContaPagarAvulsaRepository(NpgsqlDataSource db, Banco banco)
         return body;
     }
 
-    public async Task<List<ContasPagarAvulsa>> CreateManyAsync(IReadOnlyList<ContasPagarAvulsa> contas)
+    public async Task<List<ContasPagarAvulsa>> InserirVariasAsync(IReadOnlyList<ContasPagarAvulsa> contas)
     {
         if (contas is null || contas.Count == 0)
             throw new InvalidOperationException("Informe ao menos uma parcela.");
@@ -145,7 +145,7 @@ public class ContaPagarAvulsaRepository(NpgsqlDataSource db, Banco banco)
 
     // Altera só os dados planejados. Situação e campos de pagamento são ignorados:
     // pagamento é sempre registrado por PagarAsync.
-    public async Task UpdateAsync(ContasPagarAvulsa body)
+    public async Task AtualizarAsync(ContasPagarAvulsa body)
     {
         NormalizarDadosPlanejados(body);
         Validar(body);
@@ -186,7 +186,7 @@ public class ContaPagarAvulsaRepository(NpgsqlDataSource db, Banco banco)
         });
     }
 
-    public async Task DeleteAsync(
+    public async Task ExcluirAsync(
         string notaNumero, string notaModelo, string notaSerie, int idFornecedor, int numeroParcela)
     {
         await banco.TransacaoAsync(async (con, tx) =>

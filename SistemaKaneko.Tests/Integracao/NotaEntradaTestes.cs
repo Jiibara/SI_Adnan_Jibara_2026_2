@@ -20,7 +20,7 @@ public class NotaEntradaTestes(BancoTeste banco)
     }
 
     private async Task<List<ContasPagar>> ContasAsync(string numero, int idFornecedor) =>
-        await new ContaPagarRepository(banco.Db, banco.Banco()).GetByNotaAsync(numero, "55", "1", idFornecedor);
+        await new ContaPagarRepository(banco.Db, banco.Banco()).ListarPorNotaAsync(numero, "55", "1", idFornecedor);
 
     [SkippableFact]
     public async Task Confirmar_soma_estoque_define_custo_e_gera_parcelas()

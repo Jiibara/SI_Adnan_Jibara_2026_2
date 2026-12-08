@@ -38,7 +38,7 @@ public class ContasNotaTestes(BancoTeste banco)
         await entradas.ConfirmarAsync("1", "55", "1", fornecedor);
 
         var saidas = new NotaSaidaRepository(banco.Db, banco.Banco());
-        var nota = await saidas.CreateAsync(Cenario.NotaSaida(cliente, condicao, produto, 4, 25.00m));
+        var nota = await saidas.InserirAsync(Cenario.NotaSaida(cliente, condicao, produto, 4, 25.00m));
         await saidas.ConfirmarAsync(nota.Numero, "55", "1", cliente);
         return (cliente, nota.Numero);
     }
@@ -55,7 +55,7 @@ public class ContasNotaTestes(BancoTeste banco)
         await Pagar().PagarAsync("1", "55", "1", fornecedor, 1, DateTime.Today, forma,
             valorDesconto: 5.00m, valorJuros: 2.50m, valorMulta: 1.25m);
 
-        var conta = await Pagar().GetByIdAsync("1", "55", "1", fornecedor, 1);
+        var conta = await Pagar().ObterAsync("1", "55", "1", fornecedor, 1);
         Assert.NotNull(conta);
         Assert.Equal("PAGA", conta.Situacao);
         Assert.Equal(98.75m, conta.ValorPago);      // 100,00 - 5,00 + 2,50 + 1,25
@@ -77,7 +77,7 @@ public class ContasNotaTestes(BancoTeste banco)
             () => Pagar().PagarAsync("1", "55", "1", fornecedor, 1, DateTime.Today, null, valorJuros: 10m));
         Assert.Equal("A conta a pagar não pode ser paga porque está com situação PAGA.", ex.Message);
 
-        Assert.Equal(100.00m, (await Pagar().GetByIdAsync("1", "55", "1", fornecedor, 1))!.ValorPago);
+        Assert.Equal(100.00m, (await Pagar().ObterAsync("1", "55", "1", fornecedor, 1))!.ValorPago);
     }
 
     [SkippableFact]
@@ -111,7 +111,7 @@ public class ContasNotaTestes(BancoTeste banco)
         Assert.Equal("Conta a pagar não encontrada.", (await Assert.ThrowsAsync<InvalidOperationException>(
             () => contas.PagarAsync("1", "55", "1", fornecedor, 2, DateTime.Today, null))).Message);
 
-        var conta = await contas.GetByIdAsync("1", "55", "1", fornecedor, 1);
+        var conta = await contas.ObterAsync("1", "55", "1", fornecedor, 1);
         Assert.Equal(("PENDENTE", 0m), (conta!.Situacao, conta.ValorPago));
     }
 
@@ -126,7 +126,7 @@ public class ContasNotaTestes(BancoTeste banco)
 
         await Receber().ReceberAsync(numero, "55", "1", cliente, 1, DateTime.Today, forma, valorDesconto: 2.00m);
 
-        var contas = (await Receber().GetByNotaAsync(numero, "55", "1", cliente)).OrderBy(c => c.NumeroParcela).ToList();
+        var contas = (await Receber().ListarPorNotaAsync(numero, "55", "1", cliente)).OrderBy(c => c.NumeroParcela).ToList();
         Assert.Equal(["RECEBIDO", "PENDENTE"], contas.Select(c => c.Situacao));
         Assert.Equal(48.00m, contas[0].ValorRecebido);  // 50,00 - 2,00
         Assert.Equal(DateTime.Today, contas[0].DataRecebimento);
@@ -147,7 +147,7 @@ public class ContasNotaTestes(BancoTeste banco)
         await Assert.ThrowsAsync<InvalidOperationException>(
             () => new NotaSaidaRepository(banco.Db, banco.Banco()).CancelarAsync(numero, "55", "1", cliente, "Teste"));
 
-        var contas = await Receber().GetByNotaAsync(numero, "55", "1", cliente);
+        var contas = await Receber().ListarPorNotaAsync(numero, "55", "1", cliente);
         Assert.Equal(1, contas.Count(c => c.Situacao == "PENDENTE"));
     }
 

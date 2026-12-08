@@ -32,7 +32,7 @@ public class NotaSaidaTestes(BancoTeste banco)
         var (cliente, condicao, produto) = await CenarioComEstoqueAsync();
         var notas = Notas();
 
-        var nota = await notas.CreateAsync(Cenario.NotaSaida(cliente, condicao, produto, 4, 12.50m));
+        var nota = await notas.InserirAsync(Cenario.NotaSaida(cliente, condicao, produto, 4, 12.50m));
         Assert.Matches("^[0-9]+$", nota.Numero);  // número gerado ao gravar
 
         await notas.ConfirmarAsync(nota.Numero, "55", "1", cliente);
@@ -40,7 +40,7 @@ public class NotaSaidaTestes(BancoTeste banco)
         Assert.Equal((6m, 5m), await Cenario.EstoqueAsync(banco.Db, produto));
 
         var contas = await new ContasReceberRepository(banco.Db, banco.Banco())
-            .GetByNotaAsync(nota.Numero, "55", "1", cliente);
+            .ListarPorNotaAsync(nota.Numero, "55", "1", cliente);
         Assert.Equal(2, contas.Count);
         Assert.Equal(50.00m, contas.Sum(c => c.ValorOriginal));
         Assert.All(contas, c => Assert.Equal("PENDENTE", c.Situacao));
@@ -52,7 +52,7 @@ public class NotaSaidaTestes(BancoTeste banco)
         banco.Exigir();
         var (cliente, condicao, produto) = await CenarioComEstoqueAsync();
         var notas = Notas();
-        var nota = await notas.CreateAsync(Cenario.NotaSaida(cliente, condicao, produto, 11, 12.50m));
+        var nota = await notas.InserirAsync(Cenario.NotaSaida(cliente, condicao, produto, 11, 12.50m));
 
         var erro = await Assert.ThrowsAsync<InvalidOperationException>(
             () => notas.ConfirmarAsync(nota.Numero, "55", "1", cliente));
@@ -67,14 +67,14 @@ public class NotaSaidaTestes(BancoTeste banco)
         banco.Exigir();
         var (cliente, condicao, produto) = await CenarioComEstoqueAsync();
         var notas = Notas();
-        var nota = await notas.CreateAsync(Cenario.NotaSaida(cliente, condicao, produto, 4, 12.50m));
+        var nota = await notas.InserirAsync(Cenario.NotaSaida(cliente, condicao, produto, 4, 12.50m));
         await notas.ConfirmarAsync(nota.Numero, "55", "1", cliente);
 
         await notas.CancelarAsync(nota.Numero, "55", "1", cliente, "Venda desfeita");
 
         Assert.Equal((10m, 5m), await Cenario.EstoqueAsync(banco.Db, produto));
         var contas = await new ContasReceberRepository(banco.Db, banco.Banco())
-            .GetByNotaAsync(nota.Numero, "55", "1", cliente);
+            .ListarPorNotaAsync(nota.Numero, "55", "1", cliente);
         Assert.All(contas, c => Assert.Equal("CANCELADA", c.Situacao));
     }
 
@@ -85,7 +85,7 @@ public class NotaSaidaTestes(BancoTeste banco)
         var nota = Cenario.NotaSaida(1, 1, 1, 1, 1m);
         nota.Produtos.Clear();
 
-        var erro = await Assert.ThrowsAsync<InvalidOperationException>(() => Notas().CreateAsync(nota));
+        var erro = await Assert.ThrowsAsync<InvalidOperationException>(() => Notas().InserirAsync(nota));
 
         Assert.Equal("Adicione ao menos um produto.", erro.Message);
     }

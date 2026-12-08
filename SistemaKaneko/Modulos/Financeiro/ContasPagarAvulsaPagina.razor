@@ -569,7 +569,7 @@
 
         try
         {
-            todas = await ContasRepo.GetAllAsync(Periodo.Desde(periodo));
+            todas = await ContasRepo.ListarAsync(Periodo.Desde(periodo));
         }
         catch (Exception ex)
         {
@@ -858,7 +858,7 @@
                     Observacoes = string.IsNullOrWhiteSpace(form.Observacoes) ? null : form.Observacoes.Trim()
                 }).ToList();
 
-            await ContasRepo.CreateManyAsync(contas);
+            await ContasRepo.InserirVariasAsync(contas);
 
             mostrandoForm = false;
             MostrarToast("Conta a pagar avulsa cadastrada com sucesso.", true);

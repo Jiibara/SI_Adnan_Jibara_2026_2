@@ -39,7 +39,7 @@ public class ContasPagarAvulsaTestes(BancoTeste banco)
     };
 
     private Task<ContasPagarAvulsa?> ObterAsync(Cadastros c, int parcela) =>
-        Contas().GetByIdAsync("AV1", "99", "1", c.Fornecedor, parcela);
+        Contas().ObterAsync("AV1", "99", "1", c.Fornecedor, parcela);
 
     private Task<ContasPagarAvulsa> PagarAsync(Cadastros c, int parcela, DateTime data) =>
         Contas().PagarAsync("AV1", "99", "1", c.Fornecedor, parcela, data, c.Forma);
@@ -55,9 +55,9 @@ public class ContasPagarAvulsaTestes(BancoTeste banco)
         p1.ValorPago = 60m;
         p1.DataPagamento = DateTime.Today;
 
-        await Contas().CreateManyAsync([p1, Parcela(c, 2, 2, 40m, DateTime.Today, DateTime.Today.AddDays(60))]);
+        await Contas().InserirVariasAsync([p1, Parcela(c, 2, 2, 40m, DateTime.Today, DateTime.Today.AddDays(60))]);
 
-        var gravadas = await Contas().GetByFornecedorAsync(c.Fornecedor);
+        var gravadas = await Contas().ListarPorFornecedorAsync(c.Fornecedor);
         Assert.Equal(2, gravadas.Count);
         Assert.All(gravadas, g =>
         {
@@ -74,9 +74,9 @@ public class ContasPagarAvulsaTestes(BancoTeste banco)
     {
         banco.Exigir();
         var c = await CadastrosAsync();
-        await Contas().CreateAsync(Parcela(c, 1, 2, 50m, DateTime.Today, DateTime.Today.AddDays(30)));
+        await Contas().InserirAsync(Parcela(c, 1, 2, 50m, DateTime.Today, DateTime.Today.AddDays(30)));
 
-        var ex = await Assert.ThrowsAsync<InvalidOperationException>(() => Contas().CreateManyAsync([
+        var ex = await Assert.ThrowsAsync<InvalidOperationException>(() => Contas().InserirVariasAsync([
             Parcela(c, 2, 2, 50m, DateTime.Today, DateTime.Today.AddDays(60)),
             Parcela(c, 1, 2, 50m, DateTime.Today, DateTime.Today.AddDays(30))]));
         Assert.Equal("A parcela 1 desta conta a pagar avulsa já está cadastrada.", ex.Message);
@@ -92,14 +92,14 @@ public class ContasPagarAvulsaTestes(BancoTeste banco)
         var hoje = DateTime.Today;
 
         Assert.Equal("Há parcelas com o mesmo número.", (await Assert.ThrowsAsync<InvalidOperationException>(
-            () => Contas().CreateManyAsync([Parcela(c, 1, 2, 50m, hoje, hoje), Parcela(c, 1, 2, 50m, hoje, hoje)]))).Message);
+            () => Contas().InserirVariasAsync([Parcela(c, 1, 2, 50m, hoje, hoje), Parcela(c, 1, 2, 50m, hoje, hoje)]))).Message);
 
         var outraNota = Parcela(c, 2, 2, 50m, hoje, hoje);
         outraNota.NotaNumero = "AV2";
         Assert.Equal("Todas as parcelas devem pertencer à mesma nota e fornecedor.", (await Assert.ThrowsAsync<InvalidOperationException>(
-            () => Contas().CreateManyAsync([Parcela(c, 1, 2, 50m, hoje, hoje), outraNota]))).Message);
+            () => Contas().InserirVariasAsync([Parcela(c, 1, 2, 50m, hoje, hoje), outraNota]))).Message);
 
-        Assert.Empty(await Contas().GetByFornecedorAsync(c.Fornecedor));
+        Assert.Empty(await Contas().ListarPorFornecedorAsync(c.Fornecedor));
     }
 
     [SkippableFact]
@@ -107,7 +107,7 @@ public class ContasPagarAvulsaTestes(BancoTeste banco)
     {
         banco.Exigir();
         var c = await CadastrosAsync();
-        await Contas().CreateAsync(Parcela(c, 1, 1, 200m, DateTime.Today.AddDays(-5), DateTime.Today, desconto: 2.5m));
+        await Contas().InserirAsync(Parcela(c, 1, 1, 200m, DateTime.Today.AddDays(-5), DateTime.Today, desconto: 2.5m));
 
         var paga = await PagarAsync(c, 1, DateTime.Today);
 
@@ -122,7 +122,7 @@ public class ContasPagarAvulsaTestes(BancoTeste banco)
         banco.Exigir();
         var c = await CadastrosAsync();
         // Venceu há 15 dias. Multa 2% = 2,00; juros 3% ao mês por 15 dias = 100 x 3% x 15/30 = 1,50; sem desconto.
-        await Contas().CreateAsync(Parcela(c, 1, 1, 100m, DateTime.Today.AddDays(-45), DateTime.Today.AddDays(-15),
+        await Contas().InserirAsync(Parcela(c, 1, 1, 100m, DateTime.Today.AddDays(-45), DateTime.Today.AddDays(-15),
             juros: 3m, multa: 2m, desconto: 10m));
 
         var paga = await PagarAsync(c, 1, DateTime.Today);
@@ -135,7 +135,7 @@ public class ContasPagarAvulsaTestes(BancoTeste banco)
     {
         banco.Exigir();
         var c = await CadastrosAsync();
-        await Contas().CreateManyAsync([
+        await Contas().InserirVariasAsync([
             Parcela(c, 1, 2, 50m, DateTime.Today.AddDays(-10), DateTime.Today),
             Parcela(c, 2, 2, 50m, DateTime.Today.AddDays(-10), DateTime.Today.AddDays(30))]);
         await PagarAsync(c, 1, DateTime.Today);
@@ -156,17 +156,17 @@ public class ContasPagarAvulsaTestes(BancoTeste banco)
     {
         banco.Exigir();
         var c = await CadastrosAsync();
-        await Contas().CreateManyAsync([
+        await Contas().InserirVariasAsync([
             Parcela(c, 1, 2, 50m, DateTime.Today, DateTime.Today),
             Parcela(c, 2, 2, 50m, DateTime.Today, DateTime.Today.AddDays(30))]);
         await PagarAsync(c, 1, DateTime.Today);
 
         var edicao = Parcela(c, 1, 2, 80m, DateTime.Today, DateTime.Today);
         Assert.Equal("Uma conta com pagamento registrado não pode ser editada.",
-            (await Assert.ThrowsAsync<InvalidOperationException>(() => Contas().UpdateAsync(edicao))).Message);
+            (await Assert.ThrowsAsync<InvalidOperationException>(() => Contas().AtualizarAsync(edicao))).Message);
 
         Assert.Equal("Uma conta com pagamento registrado não pode ser excluída.",
-            (await Assert.ThrowsAsync<InvalidOperationException>(() => Contas().DeleteAsync("AV1", "99", "1", c.Fornecedor, 1))).Message);
+            (await Assert.ThrowsAsync<InvalidOperationException>(() => Contas().ExcluirAsync("AV1", "99", "1", c.Fornecedor, 1))).Message);
 
         Assert.Equal("Não é possível cancelar: existe parcela paga nesta conta.",
             (await Assert.ThrowsAsync<InvalidOperationException>(() => Contas().CancelarAsync("AV1", "99", "1", c.Fornecedor))).Message);
@@ -180,13 +180,13 @@ public class ContasPagarAvulsaTestes(BancoTeste banco)
     {
         banco.Exigir();
         var c = await CadastrosAsync();
-        await Contas().CreateManyAsync([
+        await Contas().InserirVariasAsync([
             Parcela(c, 1, 2, 50m, DateTime.Today, DateTime.Today),
             Parcela(c, 2, 2, 50m, DateTime.Today, DateTime.Today.AddDays(30))]);
 
         await Contas().CancelarAsync("AV1", "99", "1", c.Fornecedor);
 
-        Assert.All(await Contas().GetByFornecedorAsync(c.Fornecedor), g => Assert.Equal("CANCELADA", g.Situacao));
+        Assert.All(await Contas().ListarPorFornecedorAsync(c.Fornecedor), g => Assert.Equal("CANCELADA", g.Situacao));
         Assert.Equal("Uma parcela cancelada não pode ser paga.",
             (await Assert.ThrowsAsync<InvalidOperationException>(() => PagarAsync(c, 1, DateTime.Today))).Message);
         Assert.Equal("Esta conta já está cancelada.",
@@ -198,12 +198,12 @@ public class ContasPagarAvulsaTestes(BancoTeste banco)
     {
         banco.Exigir();
         var c = await CadastrosAsync();
-        await Contas().CreateAsync(Parcela(c, 1, 1, 50m, DateTime.Today, DateTime.Today.AddDays(10)));
+        await Contas().InserirAsync(Parcela(c, 1, 1, 50m, DateTime.Today, DateTime.Today.AddDays(10)));
 
         var edicao = Parcela(c, 1, 1, 75.555m, DateTime.Today, DateTime.Today.AddDays(20));
         edicao.Situacao = "PAGA";
         edicao.ValorPago = 75m;
-        await Contas().UpdateAsync(edicao);
+        await Contas().AtualizarAsync(edicao);
 
         var gravada = await ObterAsync(c, 1);
         Assert.Equal((75.56m, 75.56m), (gravada!.ValorOriginal, gravada.ValorTotal));  // arredondamento comercial

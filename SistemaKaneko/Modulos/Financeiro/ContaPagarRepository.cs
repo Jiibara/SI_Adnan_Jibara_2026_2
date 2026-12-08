@@ -15,7 +15,7 @@ public class ContaPagarRepository(NpgsqlDataSource db, Banco banco)
         """;
 
     // desde: corta as contas que venceram antes dessa data (Utils/Periodo); PENDENTE aparece sempre. null = todas.
-    public async Task<List<ContasPagar>> GetAllAsync(DateTime? desde = null)
+    public async Task<List<ContasPagar>> ListarAsync(DateTime? desde = null)
     {
         var lista = new List<ContasPagar>();
 
@@ -38,7 +38,7 @@ public class ContaPagarRepository(NpgsqlDataSource db, Banco banco)
         return lista;
     }
 
-    public async Task<List<ContasPagar>> GetByNotaAsync(string numero, string modelo, string serie, int idFornecedor)
+    public async Task<List<ContasPagar>> ListarPorNotaAsync(string numero, string modelo, string serie, int idFornecedor)
     {
         var lista = new List<ContasPagar>();
 
@@ -61,7 +61,7 @@ public class ContaPagarRepository(NpgsqlDataSource db, Banco banco)
         return lista;
     }
 
-    public async Task<ContasPagar?> GetByIdAsync(
+    public async Task<ContasPagar?> ObterAsync(
         string numero,
         string modelo,
         string serie,
