@@ -37,4 +37,26 @@ public class DocumentosTestes
         Assert.Equal("529.982.247-25", Documentos.FormatarDocumento("52998224725"));
         Assert.Equal("11.222.333/0001-81", Documentos.FormatarDocumento("11222333000181"));
     }
+
+    [Theory]
+    [InlineData("123456789", "12.345.678-9")]
+    [InlineData("12.345.678-9", "12.345.678-9")]
+    [InlineData("12345678x", "12.345.678-X")]
+    [InlineData("1234567", "123.456-7")]
+    [InlineData("1234567890", "123.456.789-0")]
+    [InlineData("12345678901", "12345678901")]   // longo demais para a máscara
+    [InlineData("mg-12.345.678", "MG-12.345.678")] // letras no meio: fica como digitado
+    [InlineData("", "")]
+    [InlineData(null, "")]
+    public void Formata_rg(string? valor, string esperado) =>
+        Assert.Equal(esperado, Documentos.FormatarRg(valor));
+
+    [Theory]
+    [InlineData("abc1234", "ABC-1234")]
+    [InlineData("ABC 1234", "ABC-1234")]
+    [InlineData("abc1d23", "ABC1D23")]
+    [InlineData("ABC-1D23", "ABC1D23")]
+    [InlineData(null, "")]
+    public void Formata_placa(string? valor, string esperado) =>
+        Assert.Equal(esperado, Documentos.FormatarPlaca(valor));
 }
