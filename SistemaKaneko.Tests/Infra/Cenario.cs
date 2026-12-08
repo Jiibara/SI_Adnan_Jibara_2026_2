@@ -65,6 +65,14 @@ public static class Cenario
         return Convert.ToInt32(await cmd.ExecuteScalarAsync());
     }
 
+    public static async Task<int> CriarFormaPagamentoAsync(NpgsqlDataSource db)
+    {
+        await using var cmd = db.CreateCommand(
+            "INSERT INTO formas_pagamentos (forma_pagamento, ativo) VALUES (@nome, TRUE) RETURNING id_forma_pagamento");
+        cmd.Parameters.AddWithValue("@nome", "FORMA " + Sufixo());
+        return Convert.ToInt32(await cmd.ExecuteScalarAsync());
+    }
+
     // Condição de pagamento com as parcelas informadas (percentual, dias após a emissão).
     public static async Task<int> CriarCondicaoAsync(NpgsqlDataSource db, params (decimal Percentual, int Dias)[] parcelas)
     {

@@ -32,6 +32,7 @@ public class ContaPagarAvulsaRepository(NpgsqlDataSource db, Banco banco)
             data_vencimento AS "DataVencimento",
             data_pagamento AS "DataPagamento",
             id_forma_pagamento AS "IdFormaPagamento",
+            id_condicao_pagamento AS "IdCondicaoPagamento",
             situacao AS "Situacao",
             observacoes AS "Observacoes"
         FROM public.contas_pagar_avulsa
@@ -386,7 +387,7 @@ public class ContaPagarAvulsaRepository(NpgsqlDataSource db, Banco banco)
                 valor_original, valor_pago, valor_desconto, valor_juros, valor_multa,
                 percentual_juros, percentual_multa, percentual_desconto, valor_total,
                 data_emissao, data_vencimento, data_pagamento,
-                id_forma_pagamento, situacao, observacoes
+                id_forma_pagamento, id_condicao_pagamento, situacao, observacoes
             )
             VALUES (
                 @notaNumero, @notaModelo, @notaSerie, @idFornecedor,
@@ -394,7 +395,7 @@ public class ContaPagarAvulsaRepository(NpgsqlDataSource db, Banco banco)
                 @valorOriginal, 0, 0, 0, 0,
                 @percentualJuros, @percentualMulta, @percentualDesconto, @valorOriginal,
                 @dataEmissao, @dataVencimento, NULL,
-                @idFormaPagamento, 'PENDENTE', @observacoes
+                @idFormaPagamento, @idCondicaoPagamento, 'PENDENTE', @observacoes
             )
             """, con, tx);
 
@@ -407,6 +408,7 @@ public class ContaPagarAvulsaRepository(NpgsqlDataSource db, Banco banco)
         cmd.Parameters.AddWithValue("@dataEmissao", body.DataEmissao.Date);
         cmd.Parameters.AddWithValue("@dataVencimento", body.DataVencimento.Date);
         cmd.Parameters.AddWithValue("@idFormaPagamento", (object?)body.IdFormaPagamento ?? DBNull.Value);
+        cmd.Parameters.AddWithValue("@idCondicaoPagamento", (object?)body.IdCondicaoPagamento ?? DBNull.Value);
         cmd.Parameters.AddWithValue("@observacoes", (object?)body.Observacoes ?? DBNull.Value);
 
         try
@@ -425,6 +427,9 @@ public class ContaPagarAvulsaRepository(NpgsqlDataSource db, Banco banco)
     {
         NormalizarDadosPlanejados(b);
         Validar(b);
+
+        if (b.IdCondicaoPagamento is null or <= 0)
+            throw new InvalidOperationException("Selecione a condição de pagamento.");
 
         b.Situacao = "PENDENTE";
         b.ValorPago = 0;
@@ -483,6 +488,9 @@ public class ContaPagarAvulsaRepository(NpgsqlDataSource db, Banco banco)
         if (b.DataVencimento.Date < b.DataEmissao.Date)
             throw new InvalidOperationException(
                 "A data de vencimento não pode ser anterior à data de emissão.");
+
+        if (b.IdFormaPagamento is null or <= 0)
+            throw new InvalidOperationException("Selecione a forma de pagamento.");
     }
 
     private static void AddNota(NpgsqlCommand cmd, string notaNumero, string notaModelo, string notaSerie, int idFornecedor)
@@ -525,6 +533,7 @@ public class ContaPagarAvulsaRepository(NpgsqlDataSource db, Banco banco)
             DataVencimento = rd.GetDateTime(O("DataVencimento")),
             DataPagamento = rd.IsDBNull(O("DataPagamento")) ? null : rd.GetDateTime(O("DataPagamento")),
             IdFormaPagamento = rd.IsDBNull(O("IdFormaPagamento")) ? null : rd.GetInt32(O("IdFormaPagamento")),
+            IdCondicaoPagamento = rd.IsDBNull(O("IdCondicaoPagamento")) ? null : rd.GetInt32(O("IdCondicaoPagamento")),
             Situacao = rd.GetString(O("Situacao")),
             Observacoes = rd.IsDBNull(O("Observacoes")) ? null : rd.GetString(O("Observacoes"))
         };

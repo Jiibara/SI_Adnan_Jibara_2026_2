@@ -64,7 +64,7 @@ UC205, UC207) e são canceladas pelo cancelamento delas. Só as contas avulsas s
 
 | RN | Regra |
 |---|---|
-| RN301 | Fornecedor, número, modelo, série, emissão e vencimento obrigatórios; valores maiores que zero; percentuais não negativos. |
+| RN301 | Fornecedor, número, modelo, série, emissão, vencimento, condição de pagamento e forma de pagamento de cada parcela obrigatórios; valores maiores que zero; percentuais não negativos. |
 | RN302 | A soma das parcelas deve ser igual ao valor original. |
 | RN303 | Não pode haver parcelas com o mesmo número. |
 | RN304 | A conta é criada sem pagamento; o pagamento é sempre pelo UC304. |
@@ -75,6 +75,7 @@ UC205, UC207) e são canceladas pelo cancelamento delas. Só as contas avulsas s
 | E2 | "Há parcelas com o mesmo número." |
 | E3 | "Informe o fornecedor." / "Informe o número da nota." / "Informe a data de vencimento." |
 | E4 | "O valor da parcela deve ser maior que zero." |
+| E5 | "Selecione a condição de pagamento." / "Selecione a forma de pagamento de todas as parcelas." |
 
 ---
 
