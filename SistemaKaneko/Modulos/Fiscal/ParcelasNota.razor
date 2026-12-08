@@ -1,0 +1,90 @@
+﻿@namespace SistemaKaneko.Telas
+@* Condição de pagamento + prévia das parcelas das notas de entrada, saída e serviço.
+   A página gera as parcelas (OnGerar → ParcelaNota.Gerar); aqui o usuário só ajusta vencimento e valor. *@
+
+<div style="margin-top:16px;border-top:1px solid #e2e6ed;padding-top:12px">
+    <div class="form-grid" style="--cols: minmax(280px, 420px) max-content; align-items:end">
+        <div class="field">
+            <label>Condição de pagamento</label>
+            <fieldset class="fs-plain" disabled="@CondicaoDesabilitada">
+                <CondicaoPagamentoField Value="IdCondicaoPagamento"
+                                        OnSearch="OnPesquisarCondicao" />
+            </fieldset>
+        </div>
+
+        <div class="field">
+            <label>&nbsp;</label>
+            <button type="button"
+                    class="btn-primary"
+                    @onclick="OnGerar"
+                    disabled="@(CondicaoDesabilitada || IdCondicaoPagamento <= 0)">
+                Gerar parcelas
+            </button>
+        </div>
+    </div>
+
+    <div class="table-scroll" style="margin-top:8px">
+        <table class="data-table">
+            <thead>
+                <tr>
+                    <th>Parcela</th>
+                    <th>Vencimento</th>
+                    <th class="text-right">Percentual</th>
+                    <th class="text-right">Valor</th>
+                    <th>Forma de pagamento</th>
+                </tr>
+            </thead>
+            <tbody>
+                @if (Parcelas.Count == 0)
+                {
+                    <tr>
+                        <td colspan="5" class="text-center">
+                            Selecione uma condição de pagamento e clique em "Gerar parcelas".
+                        </td>
+                    </tr>
+                }
+
+                @foreach (var parcela in Parcelas)
+                {
+                    <tr @key="parcela.Numero">
+                        <td class="mono">@parcela.Numero</td>
+                        <td>
+                            <fieldset class="fs-plain" disabled="@Bloqueado">
+                                <DatePicker Value="@((DateTime?)parcela.Vencimento)"
+                                            ValueChanged="data => AoMudarVencimento(parcela, data)"
+                                            CssClass="form-input" />
+                            </fieldset>
+                        </td>
+                        <td class="text-right mono">@CalculoNota.Percentual(parcela.Valor, ValorTotal).ToString("N2", Br)%</td>
+                        <td class="text-right">
+                            <InputNumero class="form-input text-right"
+                                         @bind-Value="parcela.Valor"
+                                         disabled="@Bloqueado" />
+                        </td>
+                        <td>@parcela.Forma</td>
+                    </tr>
+                }
+            </tbody>
+        </table>
+    </div>
+</div>
+
+@code {
+    [Parameter, EditorRequired] public List<ParcelaNota> Parcelas { get; set; } = [];
+    [Parameter] public decimal ValorTotal { get; set; }
+    [Parameter] public int IdCondicaoPagamento { get; set; }
+    [Parameter] public EventCallback OnPesquisarCondicao { get; set; }
+    [Parameter] public EventCallback OnGerar { get; set; }
+
+    // Condição e botão desabilitados (nota cancelando, sem chave ou sem itens).
+    [Parameter] public bool CondicaoDesabilitada { get; set; }
+
+    // Vencimento e valor travados (nota sendo cancelada).
+    [Parameter] public bool Bloqueado { get; set; }
+
+    private static void AoMudarVencimento(ParcelaNota parcela, DateTime? data)
+    {
+        if (data.HasValue)
+            parcela.Vencimento = data.Value.Date;
+    }
+}

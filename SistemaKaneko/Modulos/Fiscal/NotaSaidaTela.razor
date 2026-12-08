@@ -477,126 +477,23 @@
                             </div>
                         </div>
 
-                        <div class="form-grid" style="--cols: repeat(6, minmax(130px, 1fr))">
-                            <div class="field">
-                                <label>@(EhServico ? "Valor serviços" : "Valor produtos")</label>
-                                <input class="form-input text-right"
-                                       value="@form.ValorProdutos.ToString("C2", Br)"
-                                       readonly />
-                            </div>
+                        <TotaisNota RotuloProdutos="@(EhServico ? "Valor serviços" : "Valor produtos")"
+                                    MostrarDespesas="!EhServico"
+                                    ValorProdutos="form.ValorProdutos"
+                                    ValorDesconto="form.ValorDesconto"
+                                    ValorTotal="form.ValorTotal"
+                                    Desabilitado="TravaSecundarios"
+                                    @bind-Frete="form.ValorFrete" @bind-Frete:after="Recalcular"
+                                    @bind-Seguro="form.ValorSeguro" @bind-Seguro:after="Recalcular"
+                                    @bind-Outras="form.OutrasDespesas" @bind-Outras:after="Recalcular" />
 
-                            @if (!EhServico)
-                            {
-                                <div class="field">
-                                    <label>Valor frete</label>
-                                    <InputNumero class="form-input text-right"
-                                                 @bind-Value="form.ValorFrete"
-                                                 @bind-Value:after="Recalcular"
-                                                 disabled="@TravaSecundarios" />
-                                    <ValidationMessage For="@(() => form.ValorFrete)" />
-                                </div>
-
-                                <div class="field">
-                                    <label>Valor seguro</label>
-                                    <InputNumero class="form-input text-right"
-                                                 @bind-Value="form.ValorSeguro"
-                                                 @bind-Value:after="Recalcular"
-                                                 disabled="@TravaSecundarios" />
-                                    <ValidationMessage For="@(() => form.ValorSeguro)" />
-                                </div>
-
-                                <div class="field">
-                                    <label>Outras despesas</label>
-                                    <InputNumero class="form-input text-right"
-                                                 @bind-Value="form.OutrasDespesas"
-                                                 @bind-Value:after="Recalcular"
-                                                 disabled="@TravaSecundarios" />
-                                    <ValidationMessage For="@(() => form.OutrasDespesas)" />
-                                </div>
-                            }
-
-                            <div class="field">
-                                <label>Total descontos (itens)</label>
-                                <input class="form-input text-right"
-                                       value="@form.ValorDesconto.ToString("C2", Br)"
-                                       readonly />
-                            </div>
-
-                            <div class="field">
-                                <label>Valor total da nota</label>
-                                <input class="form-input text-right"
-                                       style="font-weight:700"
-                                       value="@form.ValorTotal.ToString("C2", Br)"
-                                       readonly />
-                            </div>
-                        </div>
-
-                        <div style="margin-top:16px;border-top:1px solid #e2e6ed;padding-top:12px">
-                            <div class="form-grid" style="--cols: minmax(280px, 420px) max-content; align-items:end">
-                                <div class="field">
-                                    <label>Condição de pagamento</label>
-                                    <fieldset class="fs-plain" disabled="@(Cancelando || !ChaveInformada || form.Itens.Count == 0)">
-                                        <CondicaoPagamentoField Value="form.IdCondicaoPagamento"
-                                                                OnSearch="AbrirConsultaCondicoes" />
-                                    </fieldset>
-                                </div>
-
-                                <div class="field">
-                                    <label>&nbsp;</label>
-                                    <button type="button"
-                                            class="btn-primary"
-                                            @onclick="GerarParcelasAsync"
-                                            disabled="@(Cancelando || !ChaveInformada || form.Itens.Count == 0 || form.IdCondicaoPagamento <= 0)">
-                                        Gerar parcelas
-                                    </button>
-                                </div>
-                            </div>
-
-                            <div class="table-scroll" style="margin-top:8px">
-                                <table class="data-table">
-                                    <thead>
-                                        <tr>
-                                            <th>Parcela</th>
-                                            <th>Vencimento</th>
-                                            <th class="text-right">Percentual</th>
-                                            <th class="text-right">Valor</th>
-                                            <th>Forma de pagamento</th>
-                                        </tr>
-                                    </thead>
-                                    <tbody>
-                                        @if (form.Parcelas.Count == 0)
-                                        {
-                                            <tr>
-                                                <td colspan="5" class="text-center">
-                                                    Selecione uma condição de pagamento e clique em "Gerar parcelas".
-                                                </td>
-                                            </tr>
-                                        }
-
-                                        @foreach (var parcela in form.Parcelas)
-                                        {
-                                            <tr @key="parcela.Numero">
-                                                <td class="mono">@parcela.Numero</td>
-                                                <td>
-                                                    <fieldset class="fs-plain" disabled="@Cancelando">
-                                                        <DatePicker Value="@((DateTime?)parcela.Vencimento)"
-                                                                    ValueChanged="data => AoMudarVencimento(parcela, data)"
-                                                                    CssClass="form-input" />
-                                                    </fieldset>
-                                                </td>
-                                                <td class="text-right mono">@PercentualParcela(parcela).ToString("N2", Br)%</td>
-                                                <td class="text-right">
-                                                    <InputNumero class="form-input text-right"
-                                                                 @bind-Value="parcela.Valor"
-                                                                 disabled="@Cancelando" />
-                                                </td>
-                                                <td>@parcela.Forma</td>
-                                            </tr>
-                                        }
-                                    </tbody>
-                                </table>
-                            </div>
-                        </div>
+                        <ParcelasNota Parcelas="form.Parcelas"
+                                      ValorTotal="form.ValorTotal"
+                                      IdCondicaoPagamento="form.IdCondicaoPagamento"
+                                      OnPesquisarCondicao="AbrirConsultaCondicoes"
+                                      OnGerar="GerarParcelasAsync"
+                                      CondicaoDesabilitada="@(Cancelando || !ChaveInformada || form.Itens.Count == 0)"
+                                      Bloqueado="Cancelando" />
                     </div>
                 </div>
             </ChildContent>
@@ -771,12 +668,12 @@
 
     private static decimal R2(decimal valor) => Dinheiro.Arredondar(valor);
 
-    private async Task<List<ParcelaCondicao>> CarregarParcelasCondicaoAsync(int idCondicao)
+    private async Task<List<ParcelaNota.Condicao>> CarregarParcelasCondicaoAsync(int idCondicao)
     {
         var condicao = await CondicaoRepo.ObterAsync(idCondicao);
 
         return (condicao?.Parcelas ?? [])
-            .Select(p => new ParcelaCondicao(
+            .Select(p => new ParcelaNota.Condicao(
                 p.NumeroParcela,
                 p.Dias,
                 p.Percentual,
@@ -1140,7 +1037,7 @@
             return;
         }
 
-        List<ParcelaCondicao> configuradas;
+        List<ParcelaNota.Condicao> configuradas;
 
         try
         {
@@ -1162,26 +1059,7 @@
         Recalcular();
 
         // Mesma regra da gravação (Utils/Parcelamento): arredonda para baixo e a última parcela fecha o total.
-        var valores = Parcelamento.Dividir(form.ValorTotal, configuradas.Select(p => p.Percentual).ToList());
-
-        var geradas = configuradas.Select((p, i) => new ParcelaPreview
-        {
-            Numero = p.Numero,
-            Vencimento = form.DataEmissao.Date.AddDays(p.Dias),
-            Valor = valores[i],
-            Forma = p.Forma
-        }).ToList();
-
-        form.Parcelas = geradas;
-    }
-
-    private decimal PercentualParcela(ParcelaPreview parcela) =>
-        CalculoNota.Percentual(parcela.Valor, form.ValorTotal);
-
-    private void AoMudarVencimento(ParcelaPreview parcela, DateTime? data)
-    {
-        if (data.HasValue)
-            parcela.Vencimento = data.Value.Date;
+        form.Parcelas = ParcelaNota.Gerar(form.ValorTotal, form.DataEmissao, configuradas);
     }
 
     private async Task ConfirmarAcaoAsync()
@@ -1572,16 +1450,6 @@
         consultaTransportadoresAberta = false;
     }
 
-    private record ParcelaCondicao(int Numero, int Dias, decimal Percentual, string Forma);
-
-    private class ParcelaPreview
-    {
-        public int Numero { get; set; }
-        public DateTime Vencimento { get; set; }
-        public decimal Valor { get; set; }
-        public string Forma { get; set; } = "";
-    }
-
     private class FormNota
     {
         public bool Novo { get; set; } = true;
@@ -1630,7 +1498,7 @@
         public decimal OutrasDespesas { get; set; }
 
         public List<FormItem> Itens { get; set; } = [];
-        public List<ParcelaPreview> Parcelas { get; set; } = [];
+        public List<ParcelaNota> Parcelas { get; set; } = [];
     }
 
     private class FormItem

@@ -1,0 +1,83 @@
+﻿@namespace SistemaKaneko.Telas
+@using System.Linq.Expressions
+@* Linha de totais das notas de entrada, saída e serviço: produtos, despesas (editáveis), descontos e total.
+   As despesas usam @bind-Frete / @bind-Seguro / @bind-Outras com :after="Recalcular" na página.
+   Nota de serviço não tem frete, seguro nem outras despesas (MostrarDespesas="false"). *@
+
+<div class="form-grid" style="--cols: repeat(6, minmax(130px, 1fr))">
+    <div class="field">
+        <label>@RotuloProdutos</label>
+        <input class="form-input text-right"
+               value="@ValorProdutos.ToString("C2", Br)"
+               readonly />
+    </div>
+
+    @if (MostrarDespesas)
+    {
+        <div class="field">
+            <label>Valor frete</label>
+            <InputNumero class="form-input text-right"
+                         Value="Frete"
+                         ValueChanged="FreteChanged"
+                         ValueExpression="FreteExpression"
+                         disabled="@Desabilitado" />
+            <ValidationMessage For="FreteExpression" />
+        </div>
+
+        <div class="field">
+            <label>Valor seguro</label>
+            <InputNumero class="form-input text-right"
+                         Value="Seguro"
+                         ValueChanged="SeguroChanged"
+                         ValueExpression="SeguroExpression"
+                         disabled="@Desabilitado" />
+            <ValidationMessage For="SeguroExpression" />
+        </div>
+
+        <div class="field">
+            <label>Outras despesas</label>
+            <InputNumero class="form-input text-right"
+                         Value="Outras"
+                         ValueChanged="OutrasChanged"
+                         ValueExpression="OutrasExpression"
+                         disabled="@Desabilitado" />
+            <ValidationMessage For="OutrasExpression" />
+        </div>
+    }
+
+    <div class="field">
+        <label>Total descontos (itens)</label>
+        <input class="form-input text-right"
+               value="@ValorDesconto.ToString("C2", Br)"
+               readonly />
+    </div>
+
+    <div class="field">
+        <label>Valor total da nota</label>
+        <input class="form-input text-right"
+               style="font-weight:700"
+               value="@ValorTotal.ToString("C2", Br)"
+               readonly />
+    </div>
+</div>
+
+@code {
+    [Parameter] public string RotuloProdutos { get; set; } = "Valor produtos";
+    [Parameter] public decimal ValorProdutos { get; set; }
+    [Parameter] public decimal ValorDesconto { get; set; }
+    [Parameter] public decimal ValorTotal { get; set; }
+    [Parameter] public bool MostrarDespesas { get; set; } = true;
+    [Parameter] public bool Desabilitado { get; set; }
+
+    [Parameter] public decimal Frete { get; set; }
+    [Parameter] public EventCallback<decimal> FreteChanged { get; set; }
+    [Parameter] public Expression<Func<decimal>>? FreteExpression { get; set; }
+
+    [Parameter] public decimal Seguro { get; set; }
+    [Parameter] public EventCallback<decimal> SeguroChanged { get; set; }
+    [Parameter] public Expression<Func<decimal>>? SeguroExpression { get; set; }
+
+    [Parameter] public decimal Outras { get; set; }
+    [Parameter] public EventCallback<decimal> OutrasChanged { get; set; }
+    [Parameter] public Expression<Func<decimal>>? OutrasExpression { get; set; }
+}
