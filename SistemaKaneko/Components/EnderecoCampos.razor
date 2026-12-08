@@ -1,0 +1,55 @@
+@using SistemaKaneko.Components.LookUps
+
+@* Endereço de um FormPessoa em duas linhas: logradouro | número | complemento e bairro | CEP | cidade.
+   A consulta de cidades fica na página (fora do EditForm, senão o Enter da pesquisa enviaria o
+   formulário): OnPesquisarCidade abre a CidadeLookup e a seleção grava form.IdCidade. *@
+
+<div class="form-grid" style="--cols: minmax(280px, 2fr) 110px minmax(180px, 1fr)">
+    <div class="field">
+        <label>Logradouro</label>
+        <InputUpper class="form-input" @bind-Value="Form.Logradouro" maxlength="50" />
+        <ValidationMessage For="@(() => Form.Logradouro)" />
+    </div>
+    <div class="field">
+        <label>Número</label>
+        <InputNumero TValue="int?"
+                     class="form-input"
+                     @bind-Value="Form.Numero"
+                     min="0"
+                     max="99999"
+                     oninput="if (this.value.length > 5) this.value = this.value.slice(0, 5)" />
+        <ValidationMessage For="@(() => Form.Numero)" />
+    </div>
+    <div class="field">
+        <label>Complemento</label>
+        <InputUpper class="form-input" @bind-Value="Form.Complemento" maxlength="25" />
+        <ValidationMessage For="@(() => Form.Complemento)" />
+    </div>
+</div>
+
+<div class="form-grid" style="--cols: minmax(200px, 1.2fr) 150px minmax(240px, 1.5fr)">
+    <div class="field">
+        <label>Bairro</label>
+        <InputUpper class="form-input" @bind-Value="Form.Bairro" maxlength="25" />
+        <ValidationMessage For="@(() => Form.Bairro)" />
+    </div>
+    <div class="field">
+        <label>CEP</label>
+        <InputText class="form-input"
+                   Value="@Form.Cep"
+                   ValueChanged="@((string? v) => Form.AlterarCep(v))"
+                   ValueExpression="@(() => Form.Cep)"
+                   maxlength="9" />
+        <ValidationMessage For="@(() => Form.Cep)" />
+    </div>
+    <div class="field">
+        <label>Cidade <span>*</span></label>
+        <CidadeField Value="Form.IdCidade" OnSearch="OnPesquisarCidade" />
+        <ValidationMessage For="@(() => Form.IdCidade)" />
+    </div>
+</div>
+
+@code {
+    [Parameter, EditorRequired] public FormPessoa Form { get; set; } = default!;
+    [Parameter] public EventCallback OnPesquisarCidade { get; set; }
+}

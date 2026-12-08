@@ -218,5 +218,28 @@ listas recebidas; a gravação é do repositório do cadastro (`ContatosReposito
                 TamanhoEmail="@(contatosInstalado ? ContatosRepository.TamanhoEmail : ContatosRepository.TamanhoEmailSemScript)" />
 ```
 
-Antes de salvar: `ContatosRepository.Preparar(...)` e `Validar(...)` em cópias das listas (mostram a mensagem num
-toast). Sem `scripts/contatos.sql`, `Multiplos="false"` limita a um telefone e um e-mail.
+Com `FormPessoaComContatos` (abaixo): `form.CarregarContatosAsync(...)` ao abrir e `form.PrepararContatos(contatosInstalado)`
+ao salvar (cópias preparadas + a mensagem de erro para o toast). Sem `scripts/contatos.sql`, `Multiplos="false"` limita a um telefone e um e-mail.
+
+### FormPessoa + DocumentoCampos + EnderecoCampos (cadastros de pessoas)
+
+Clientes, fornecedores, transportadores e funcionários. O formulário da página herda de `FormPessoa`
+(`Components/FormPessoa.cs`; com vários e-mails/telefones, de `FormPessoaComContatos`), que já tem tipo de
+pessoa, CPF/CNPJ, RG/IE e endereço com as máscaras (`AlterarDocumento`, `AlterarRg`, `AlterarCep`,
+`AoMudarTipo`, `AplicarMascaras`) e as validações (CPF/CNPJ, CEP, tamanho do RG/IE). A página declara só os
+campos próprios e `TamanhoRgInscEst` (tamanho da coluna `rg_inscest`); validações extras sobrescrevem
+`Validate` e devolvem também as de `base.Validate`.
+
+```razor
+<InputSelect class="form-input" @bind-Value="form.TipoPessoa" @bind-Value:after="form.AoMudarTipo"> ... </InputSelect>
+
+<EnderecoCampos Form="form" OnPesquisarCidade="AbrirConsultaCidades" />
+
+<div class="form-grid" style="--cols: minmax(200px, 1fr) minmax(200px, 1fr)">
+    <DocumentoCampos Form="form" />   @* só os dois .field: cabe numa linha com outras colunas *@
+</div>
+```
+
+Ao abrir um registro: preencher o formulário com os valores gravados e chamar `form.AplicarMascaras()`.
+`ChaveForm()` da página começa com `form.ChavePessoa()` (e `form.ChaveContatos()`). A `CidadeLookup` continua
+na página, fora do `EditForm` (o Enter da pesquisa enviaria o formulário).

@@ -115,7 +115,7 @@
                         <div class="form-grid" style="--cols: 220px">
                             <div class="field">
                                 <label>Tipo de pessoa <span>*</span></label>
-                                <InputSelect class="form-input" @bind-Value="form.TipoPessoa" @bind-Value:after="AoMudarTipo">
+                                <InputSelect class="form-input" @bind-Value="form.TipoPessoa" @bind-Value:after="form.AoMudarTipo">
                                     <option value="PJ">Jurídica</option>
                                     <option value="PF">Física</option>
                                 </InputSelect>
@@ -144,22 +144,7 @@
                         </div>
 
                         <div class="form-grid" style="--cols: minmax(180px, 1fr) minmax(160px, 1fr) 140px 140px">
-                            <div class="field">
-                                <label>@(form.EhPJ ? "CNPJ" : "CPF")</label>
-                                <InputText class="form-input"
-                                           Value="@form.CpfCnpj"
-                                           ValueChanged="@((string? v) => AlterarDocumento(v))"
-                                           ValueExpression="@(() => form.CpfCnpj)"
-                                           maxlength="18" />
-                                <ValidationMessage For="@(() => form.CpfCnpj)" />
-                            </div>
-                            <div class="field">
-                                <label>@(form.EhPJ ? "Inscrição estadual" : "RG")</label>
-                                <InputUpper class="form-input"
-                                            @bind-Value="form.RgInscEst"
-                                            MaxLength="20" />
-                                <ValidationMessage For="@(() => form.RgInscEst)" />
-                            </div>
+                            <DocumentoCampos Form="form" />
                             <div class="field">
                                 <label>Data de nasc.</label>
                                 <DatePicker Value="@(form.DataNascimento.HasValue ? form.DataNascimento.Value.ToDateTime(TimeOnly.MinValue) : (DateTime?)null)"
@@ -177,54 +162,7 @@
                             </div>
                         </div>
 
-                        <div class="form-grid" style="--cols: minmax(260px, 2fr) 100px minmax(180px, 1fr)">
-                            <div class="field">
-                                <label>Logradouro</label>
-                                <InputUpper class="form-input"
-                                            @bind-Value="form.Logradouro"
-                                            MaxLength="50" />
-                                <ValidationMessage For="@(() => form.Logradouro)" />
-                            </div>
-                            <div class="field">
-                                <label>Número</label>
-                                <InputUpper class="form-input"
-                                            @bind-Value="form.NumeroTexto"
-                                            MaxLength="5"
-                                            inputmode="numeric" />
-                                <ValidationMessage For="@(() => form.Numero)" />
-                            </div>
-                            <div class="field">
-                                <label>Complemento</label>
-                                <InputUpper class="form-input"
-                                            @bind-Value="form.Complemento"
-                                            MaxLength="25" />
-                                <ValidationMessage For="@(() => form.Complemento)" />
-                            </div>
-                        </div>
-
-                        <div class="form-grid" style="--cols: minmax(200px, 1.2fr) 140px minmax(240px, 1.5fr)">
-                            <div class="field">
-                                <label>Bairro</label>
-                                <InputUpper class="form-input"
-                                            @bind-Value="form.Bairro"
-                                            MaxLength="25" />
-                                <ValidationMessage For="@(() => form.Bairro)" />
-                            </div>
-                            <div class="field">
-                                <label>CEP</label>
-                                <InputText class="form-input"
-                                           Value="@form.Cep"
-                                           ValueChanged="@((string? v) => AlterarCep(v))"
-                                           ValueExpression="@(() => form.Cep)"
-                                           maxlength="9" />
-                                <ValidationMessage For="@(() => form.Cep)" />
-                            </div>
-                            <div class="field">
-                                <label>Cidade <span>*</span></label>
-                                <CidadeField Value="form.IdCidade" OnSearch="AbrirConsultaCidades" />
-                                <ValidationMessage For="@(() => form.IdCidade)" />
-                            </div>
-                        </div>
+                        <EnderecoCampos Form="form" OnPesquisarCidade="AbrirConsultaCidades" />
 
                         <div class="form-grid" style="--cols: 180px minmax(240px, 1.5fr)">
                             <div class="field">
@@ -487,15 +425,15 @@
             Funcionario = f.Funcionario ?? "",
             Apelido = f.Apelido ?? "",
             Logradouro = f.Logradouro,
-            Numero = f.Numero ?? 0,
+            Numero = f.Numero,
             Complemento = f.Complemento,
             Bairro = f.Bairro,
-            Cep = FormatarCep(f.Cep),
+            Cep = f.Cep,
             IdCidade = f.IdCidade,
             Fone = FormatarFone(f.Fone),
             Email = f.Email,
             RgInscEst = f.RgInscEst,
-            CpfCnpj = FormatarDocumento(f.CpfCnpj, tipo),
+            CpfCnpj = f.CpfCnpj,
             TipoCnh = f.TipoCnh ?? "",
             NumeroCnh = f.NumeroCnh,
             ValidadeCnh = f.ValidadeCnh,
@@ -508,22 +446,17 @@
             Ativo = f.Ativo
         };
 
+        form.AplicarMascaras();
+
         MarcarComoOriginal(ChaveForm());
         mostrandoForm = true;
     }
 
     private string ChaveForm() =>
         string.Join("|",
-            form.TipoPessoa, form.Funcionario, form.Apelido, form.Logradouro, form.Numero,
-            form.Complemento, form.Bairro, form.Cep, form.IdCidade, form.Fone, form.Email,
-            form.RgInscEst, form.CpfCnpj, form.TipoCnh, form.NumeroCnh, form.ValidadeCnh,
+            form.ChavePessoa(), form.Funcionario, form.Apelido, form.Fone, form.Email, form.TipoCnh, form.NumeroCnh, form.ValidadeCnh,
             form.DataNascimento, form.Sexo, form.DataAdmissao, form.DataDemissao,
             form.Salario, form.IdFuncaoFuncionario, form.Ativo);
-
-    private void AoMudarTipo()
-    {
-        form.CpfCnpj = FormatarDocumento(form.CpfCnpj, form.TipoPessoa);
-    }
 
     private void AoMudarDataNascimento(DateTime? valor) =>
         form.DataNascimento = valor.HasValue ? DateOnly.FromDateTime(valor.Value) : null;
@@ -537,14 +470,8 @@
     private void AoMudarDataDemissao(DateTime? valor) =>
         form.DataDemissao = valor.HasValue ? DateOnly.FromDateTime(valor.Value) : null;
 
-    private void AlterarDocumento(string? valor) =>
-        form.CpfCnpj = FormatarDocumento(valor, form.TipoPessoa);
-
     private void AlterarFone(string? valor) =>
         form.Fone = FormatarFone(valor);
-
-    private void AlterarCep(string? valor) =>
-        form.Cep = FormatarCep(valor);
 
     private void TentarFechar()
     {
@@ -583,7 +510,7 @@
         if (documento.Length > 0 &&
             (todos?.Any(x => x.IdFuncionario != form.IdFuncionario && Digitos(x.CpfCnpj) == documento) ?? false))
         {
-            MostrarToast($"Já existe um funcionário cadastrado com esse {(form.EhPJ ? "CNPJ" : "CPF")}.", false);
+            MostrarToast($"Já existe um funcionário cadastrado com esse {form.NomeDocumento}.", false);
             return;
         }
 
@@ -750,13 +677,13 @@
         return Mascara(d, pf ? "000.000.000-00" : "00.000.000/0000-00");
     }
 
-    private class FormFuncionario : IValidatableObject
+    private class FormFuncionario : FormPessoa
     {
         public int IdFuncionario { get; set; }
 
-        public string TipoPessoa { get; set; } = "PF";
+        public FormFuncionario() => TipoPessoa = "PF";
 
-        public bool EhPJ => TipoPessoa == "PJ";
+        public override int TamanhoRgInscEst => 13;
 
         [Required(ErrorMessage = "Informe o nome do funcionário.")]
         [StringLength(50, ErrorMessage = "O funcionário aceita até 50 caracteres.")]
@@ -765,45 +692,11 @@
         [StringLength(50, ErrorMessage = "O apelido/nome fantasia aceita até 50 caracteres.")]
         public string Apelido { get; set; } = "";
 
-        [StringLength(50, ErrorMessage = "O logradouro aceita até 50 caracteres.")]
-        public string? Logradouro { get; set; }
-
-        [Range(0, 99999, ErrorMessage = "O número aceita até 5 caracteres.")]
-        public int Numero { get; set; }
-
-        public string NumeroTexto
-        {
-            get => Numero.ToString();
-            set
-            {
-                if (string.IsNullOrEmpty(value))
-                    Numero = 0;
-                else if (value.Length <= 5 && int.TryParse(value, out var numero))
-                    Numero = numero;
-            }
-        }
-
-        [StringLength(25, ErrorMessage = "O complemento aceita até 25 caracteres.")]
-        public string? Complemento { get; set; }
-
-        [StringLength(25, ErrorMessage = "O bairro aceita até 25 caracteres.")]
-        public string? Bairro { get; set; }
-
-        public string? Cep { get; set; }
-
-        [Range(1, int.MaxValue, ErrorMessage = "Selecione uma cidade.")]
-        public int IdCidade { get; set; }
-
         public string? Fone { get; set; }
 
         [EmailAddress(ErrorMessage = "Informe um e-mail válido.")]
         [StringLength(30, ErrorMessage = "O e-mail aceita até 30 caracteres.")]
         public string? Email { get; set; }
-
-        [StringLength(20, ErrorMessage = "Esse campo aceita até 20 caracteres.")]
-        public string? RgInscEst { get; set; }
-
-        public string? CpfCnpj { get; set; }
 
         [StringLength(10, ErrorMessage = "O tipo de CNH aceita até 10 caracteres.")]
         public string TipoCnh { get; set; } = "";
@@ -842,22 +735,10 @@
 
         public bool Ativo { get; set; } = true;
 
-        public IEnumerable<ValidationResult> Validate(ValidationContext validationContext)
+        public override IEnumerable<ValidationResult> Validate(ValidationContext validationContext)
         {
-            var doc = Digitos(CpfCnpj);
-
-            if (doc.Length > 0)
-            {
-                if (EhPJ && !CnpjValido(doc))
-                    yield return new ValidationResult("CNPJ inválido.", [nameof(CpfCnpj)]);
-
-                if (!EhPJ && !CpfValido(doc))
-                    yield return new ValidationResult("CPF inválido.", [nameof(CpfCnpj)]);
-            }
-
-            var cep = Digitos(Cep);
-            if (cep.Length > 0 && cep.Length != 8)
-                yield return new ValidationResult("O CEP deve ter 8 dígitos.", [nameof(Cep)]);
+            foreach (var erro in base.Validate(validationContext))
+                yield return erro;
 
             var fone = Digitos(Fone);
             if (fone.Length > 0 && fone.Length is not (10 or 11))

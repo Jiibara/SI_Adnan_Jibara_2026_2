@@ -114,7 +114,7 @@
                         <div class="form-grid" style="--cols: 220px">
                             <div class="field">
                                 <label>Tipo de pessoa <span>*</span></label>
-                                <InputSelect class="form-input" @bind-Value="form.TipoPessoa" @bind-Value:after="AoMudarTipo">
+                                <InputSelect class="form-input" @bind-Value="form.TipoPessoa" @bind-Value:after="form.AoMudarTipo">
                                     <option value="PJ">Jurídica</option>
                                     <option value="PF">Física</option>
                                 </InputSelect>
@@ -139,52 +139,7 @@
                             </div>
                         </div>
 
-                        @* Logradouro | Número | Complemento *@
-                        <div class="form-grid" style="--cols: minmax(280px, 2fr) 110px minmax(180px, 1fr)">
-                            <div class="field">
-                                <label>Logradouro</label>
-                                <InputUpper class="form-input" @bind-Value="form.Logradouro" MaxLength="50" />
-                                <ValidationMessage For="@(() => form.Logradouro)" />
-                            </div>
-                            <div class="field">
-                                <label>Número</label>
-                                <InputNumero TValue="int?"
-                                             class="form-input"
-                                             @bind-Value="form.Numero"
-                                             min="0"
-                                             max="99999"
-                                             oninput="if (this.value.length > 5) this.value = this.value.slice(0, 5)" />
-                                             <ValidationMessage For="@(() => form.Numero)" />
-                            </div>
-                            <div class="field">
-                                <label>Complemento</label>
-                                <InputUpper class="form-input" @bind-Value="form.Complemento" MaxLength="25" />
-                                <ValidationMessage For="@(() => form.Complemento)" />
-                            </div>
-                        </div>
-
-                        @* Bairro | CEP | Cidade *@
-                        <div class="form-grid" style="--cols: minmax(200px, 1.2fr) 150px minmax(240px, 1.5fr)">
-                            <div class="field">
-                                <label>Bairro</label>
-                                <InputUpper class="form-input" @bind-Value="form.Bairro" MaxLength="25" />
-                                <ValidationMessage For="@(() => form.Bairro)" />
-                            </div>
-                            <div class="field">
-                                <label>CEP</label>
-                                <InputText class="form-input"
-                                           Value="@form.Cep"
-                                           ValueChanged="@((string? v) => AlterarCep(v))"
-                                           ValueExpression="@(() => form.Cep)"
-                                           maxlength="9" />
-                                <ValidationMessage For="@(() => form.Cep)" />
-                            </div>
-                            <div class="field">
-                                <label>Cidade <span>*</span></label>
-                                <CidadeField Value="form.IdCidade" OnSearch="AbrirConsultaCidades" />
-                                <ValidationMessage For="@(() => form.IdCidade)" />
-                            </div>
-                        </div>
+                        <EnderecoCampos Form="form" OnPesquisarCidade="AbrirConsultaCidades" />
 
                         @* Site *@
                         <div class="form-grid" style="--cols: minmax(280px, 1fr)">
@@ -199,20 +154,7 @@
 
                         @* CNPJ/CPF | Inscrição estadual/RG *@
                         <div class="form-grid" style="--cols: minmax(200px, 1fr) minmax(200px, 1fr)">
-                            <div class="field">
-                                <label>@(form.EhPJ ? "CNPJ" : "CPF")</label>
-                                <InputText class="form-input"
-                                           Value="@form.CpfCnpj"
-                                           ValueChanged="@((string? v) => AlterarDocumento(v))"
-                                           ValueExpression="@(() => form.CpfCnpj)"
-                                           maxlength="18" />
-                                <ValidationMessage For="@(() => form.CpfCnpj)" />
-                            </div>
-                            <div class="field">
-                                <label>@(form.EhPJ ? "Inscrição estadual" : "RG")</label>
-                                <InputUpper class="form-input" @bind-Value="form.RgInscEst" MaxLength="14" />
-                                <ValidationMessage For="@(() => form.RgInscEst)" />
-                            </div>
+                            <DocumentoCampos Form="form" />
                         </div>
 
                         @* Condição de pagamento *@
@@ -400,34 +342,24 @@
                 Fornecedor = f.Fornecedor ?? "",
                 NomeFantasia = f.NomeFantasia,
                 Logradouro = f.Logradouro,
-                Numero = f.Numero ?? 0,
+                Numero = f.Numero,
                 Complemento = f.Complemento,
                 Bairro = f.Bairro,
-                Cep = FormatarCep(f.Cep),
+                Cep = f.Cep,
                 IdCidade = f.IdCidade ?? 0,
                 Site = f.Site,
                 RgInscEst = f.RgInscEst,
-                CpfCnpj = FormatarDocumento(f.CpfCnpj, tipo),
+                CpfCnpj = f.CpfCnpj,
                 IdCondicaoPagamento = f.IdCondicaoPagamento ?? 0,
                 Ativo = f.Ativo != false
             };
 
+        form.AplicarMascaras();
+
         // Só abre o formulário com os contatos carregados (salvar antes apagaria os contatos).
         try
         {
-            var contatos = await ContatosRepo.ListarAsync(CadastroContato.Fornecedores, f.IdFornecedor);
-
-            form.Emails = contatos?.Emails ?? [];
-            form.Telefones = contatos?.Telefones ?? [];
-
-            // Sem scripts/contatos.sql, ou cadastro gravado só nas colunas: usa o fone/email do cadastro.
-            if (form.Telefones.Count == 0 && !string.IsNullOrWhiteSpace(f.Fone))
-                form.Telefones.Add(new TelefoneContato { Fone = f.Fone, Principal = true });
-            if (form.Emails.Count == 0 && !string.IsNullOrWhiteSpace(f.Email))
-                form.Emails.Add(new EmailContato { Email = f.Email, Principal = true });
-
-            foreach (var tel in form.Telefones)
-                tel.Fone = FormatarFone(tel.Fone);
+            await form.CarregarContatosAsync(ContatosRepo, CadastroContato.Fornecedores, f.IdFornecedor, f.Fone, f.Email);
 
             MarcarComoOriginal(ChaveForm());
             mostrandoForm = true;
@@ -440,25 +372,8 @@
     }
 
     private string ChaveForm() =>
-        string.Join("|",
-            form.TipoPessoa, form.Fornecedor, form.NomeFantasia, form.Logradouro, form.Numero,
-            form.Complemento, form.Bairro, form.Cep, form.IdCidade, TextoContatos(),
-            form.Site, form.RgInscEst, form.CpfCnpj, form.IdCondicaoPagamento, form.Ativo);
-
-    private string TextoContatos() =>
-        string.Join(";", form.Telefones.Select(t => $"{t.Fone},{t.Tipo},{t.Contato},{t.Principal}")) + "/" +
-        string.Join(";", form.Emails.Select(e => $"{e.Email},{e.Tipo},{e.Contato},{e.Principal}"));
-
-    private void AoMudarTipo()
-    {
-        form.CpfCnpj = FormatarDocumento(form.CpfCnpj, form.TipoPessoa);
-    }
-
-    private void AlterarDocumento(string? valor) =>
-        form.CpfCnpj = FormatarDocumento(valor, form.TipoPessoa);
-
-    private void AlterarCep(string? valor) =>
-        form.Cep = FormatarCep(valor);
+        string.Join("|", form.ChavePessoa(), form.ChaveContatos(),
+            form.Fornecedor, form.NomeFantasia, form.Site, form.IdCondicaoPagamento, form.Ativo);
 
     private void TentarFechar()
     {
@@ -491,17 +406,13 @@
         if (documento.Length > 0 &&
             (todos?.Any(x => x.IdFornecedor != form.IdFornecedor && Digitos(x.CpfCnpj) == documento) ?? false))
         {
-            MostrarToast($"Já existe um fornecedor cadastrado com esse {(form.EhPJ ? "CNPJ" : "CPF")}.", false);
+            MostrarToast($"Já existe um fornecedor cadastrado com esse {form.NomeDocumento}.", false);
             return;
         }
 
-        // Cópias: a preparação (só dígitos etc.) não mexe no que está na tela.
-        var emails = form.Emails.Select(e => e.Copia()).ToList();
-        var telefones = form.Telefones.Select(t => t.Copia()).ToList();
-        ContatosRepository.Preparar(emails, telefones);
+        var (emails, telefones, erroContatos) = form.PrepararContatos(contatosInstalado);
 
-        if (ContatosRepository.Validar(emails, telefones,
-                contatosInstalado ? ContatosRepository.TamanhoEmail : ContatosRepository.TamanhoEmailSemScript) is { } erroContatos)
+        if (erroContatos is not null)
         {
             MostrarToast(erroContatos, false);
             return;
@@ -665,13 +576,11 @@
 
     // ===== Modelo de formulário =====
 
-    private class FormFornecedor : IValidatableObject
+    private class FormFornecedor : FormPessoaComContatos
     {
         public int IdFornecedor { get; set; }
 
-        public string TipoPessoa { get; set; } = "PJ";
-
-        public bool EhPJ => TipoPessoa != "PF";
+        public override int TamanhoRgInscEst => 14;
 
         [Required(ErrorMessage = "Informe o nome do fornecedor.")]
         [StringLength(50, ErrorMessage = "O fornecedor aceita até 50 caracteres.")]
@@ -680,57 +589,12 @@
         [StringLength(50, ErrorMessage = "O nome fantasia aceita até 50 caracteres.")]
         public string? NomeFantasia { get; set; }
 
-        [StringLength(50, ErrorMessage = "O logradouro aceita até 50 caracteres.")]
-        public string? Logradouro { get; set; }
-
-        [Range(0, int.MaxValue, ErrorMessage = "Informe um número válido.")]
-        public int? Numero { get; set; }
-
-        [StringLength(25, ErrorMessage = "O complemento aceita até 25 caracteres.")]
-        public string? Complemento { get; set; }
-
-        [StringLength(25, ErrorMessage = "O bairro aceita até 25 caracteres.")]
-        public string? Bairro { get; set; }
-
-        public string? Cep { get; set; }
-
-        [Range(1, int.MaxValue, ErrorMessage = "Selecione uma cidade.")]
-        public int IdCidade { get; set; }
-
-
-        public List<EmailContato> Emails { get; set; } = [];
-
-        public List<TelefoneContato> Telefones { get; set; } = [];
-
         [StringLength(50, ErrorMessage = "O site aceita até 50 caracteres.")]
         public string? Site { get; set; }
-
-        [StringLength(14, ErrorMessage = "A inscrição estadual/RG aceita até 14 caracteres.")]
-        public string? RgInscEst { get; set; }
-
-        public string? CpfCnpj { get; set; }
 
         public int IdCondicaoPagamento { get; set; }
 
         public bool Ativo { get; set; } = true;
-
-        public IEnumerable<ValidationResult> Validate(ValidationContext validationContext)
-        {
-            var doc = Digitos(CpfCnpj);
-
-            if (doc.Length > 0)
-            {
-                if (EhPJ && !CnpjValido(doc))
-                    yield return new ValidationResult("CNPJ inválido.", [nameof(CpfCnpj)]);
-
-                if (!EhPJ && !CpfValido(doc))
-                    yield return new ValidationResult("CPF inválido.", [nameof(CpfCnpj)]);
-            }
-
-            var cep = Digitos(Cep);
-            if (cep.Length > 0 && cep.Length != 8)
-                yield return new ValidationResult("O CEP deve ter 8 dígitos.", [nameof(Cep)]);
-        }
     }
 }
 

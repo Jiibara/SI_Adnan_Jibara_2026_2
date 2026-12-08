@@ -1,0 +1,25 @@
+@* CPF/CNPJ e RG/inscrição estadual de um FormPessoa, com máscara. Rende só os dois .field, sem a
+   grade: a página põe dentro do seu <div class="form-grid"> (pode ter outras colunas na mesma linha). *@
+
+<div class="field">
+    <label>@Form.NomeDocumento</label>
+    <InputText class="form-input"
+               Value="@Form.CpfCnpj"
+               ValueChanged="@((string? v) => Form.AlterarDocumento(v))"
+               ValueExpression="@(() => Form.CpfCnpj)"
+               maxlength="18" />
+    <ValidationMessage For="@(() => Form.CpfCnpj)" />
+</div>
+<div class="field">
+    <label>@(Form.EhPJ ? "Inscrição estadual" : "RG")</label>
+    <InputText class="form-input"
+               Value="@Form.RgInscEst"
+               ValueChanged="@((string? v) => Form.AlterarRg(v))"
+               ValueExpression="@(() => Form.RgInscEst)"
+               maxlength="@Form.TamanhoRgInscEst" />
+    <ValidationMessage For="@(() => Form.RgInscEst)" />
+</div>
+
+@code {
+    [Parameter, EditorRequired] public FormPessoa Form { get; set; } = default!;
+}
