@@ -26,13 +26,13 @@ public class ClientesRepository(NpgsqlDataSource db, Banco banco)
 
         await rd.CloseAsync();
 
+        var cidades = await ListarCidadesAsync(lista.Select(c => c.IdCidade).OfType<int>());
+        var condicoes = await ListarCondicoesAsync(lista.Select(c => c.IdCondicaoPagamento).OfType<int>());
+
         foreach (var c in lista)
         {
-            if (c.IdCidade.HasValue)
-                c.Cidade = await ObterCidadeAsync(c.IdCidade.Value);
-
-            if (c.IdCondicaoPagamento.HasValue)
-                c.Condicao = await ObterCondicaoAsync(c.IdCondicaoPagamento.Value);
+            if (c.IdCidade is int idCidade) c.Cidade = cidades.GetValueOrDefault(idCidade);
+            if (c.IdCondicaoPagamento is int idCondicaoPagamento) c.Condicao = condicoes.GetValueOrDefault(idCondicaoPagamento);
         }
 
         return lista;
@@ -161,55 +161,79 @@ public class ClientesRepository(NpgsqlDataSource db, Banco banco)
         cmd.Parameters.AddWithValue("@ativo", (object?)c.Ativo ?? DBNull.Value);
     }
 
-    private async Task<Cidades?> ObterCidadeAsync(int id)
+    private async Task<Cidades?> ObterCidadeAsync(int id) =>
+        (await ListarCidadesAsync([id])).GetValueOrDefault(id);
+
+    // Uma consulta só para todos os ids (a listagem não faz uma consulta por linha).
+    private async Task<Dictionary<int, Cidades>> ListarCidadesAsync(IEnumerable<int> ids)
     {
+        var mapa = new Dictionary<int, Cidades>();
+        var lista = ids.Distinct().ToArray();
+        if (lista.Length == 0) return mapa;
+
         await using var cmd = db.CreateCommand("""
             SELECT *
             FROM cidades
-            WHERE id_cidade = @id
+            WHERE id_cidade = ANY(@ids)
             """);
-        cmd.Parameters.AddWithValue("@id", id);
+        cmd.Parameters.AddWithValue("@ids", lista);
 
         await using var rd = await cmd.ExecuteReaderAsync();
-        if (!await rd.ReadAsync()) return null;
-
-        return new Cidades
+        while (await rd.ReadAsync())
         {
-            IdCidade = rd.GetInt32(rd.GetOrdinal("id_cidade")),
-            Cidade = rd.GetString(rd.GetOrdinal("cidade")),
-            IdEstado = rd.IsDBNull(rd.GetOrdinal("id_estado")) ? 0 : rd.GetInt32(rd.GetOrdinal("id_estado")),
-            Ativo = rd.IsDBNull(rd.GetOrdinal("ativo")) ? false : rd.GetBoolean(rd.GetOrdinal("ativo")),
-            DataCriacao = rd.GetDateTime(rd.GetOrdinal("data_criacao")),
-            DataUltimaAlteracao = rd.GetDateTime(rd.GetOrdinal("data_ultima_alteracao")),
-            IdUsuarioUltimaAlteracao = rd.IsDBNull(rd.GetOrdinal("id_usuario_ultima_alteracao")) ? null : rd.GetInt32(rd.GetOrdinal("id_usuario_ultima_alteracao"))
-        };
+            var item = new Cidades
+            {
+                IdCidade = rd.GetInt32(rd.GetOrdinal("id_cidade")),
+                Cidade = rd.GetString(rd.GetOrdinal("cidade")),
+                IdEstado = rd.IsDBNull(rd.GetOrdinal("id_estado")) ? 0 : rd.GetInt32(rd.GetOrdinal("id_estado")),
+                Ativo = rd.IsDBNull(rd.GetOrdinal("ativo")) ? false : rd.GetBoolean(rd.GetOrdinal("ativo")),
+                DataCriacao = rd.GetDateTime(rd.GetOrdinal("data_criacao")),
+                DataUltimaAlteracao = rd.GetDateTime(rd.GetOrdinal("data_ultima_alteracao")),
+                IdUsuarioUltimaAlteracao = rd.IsDBNull(rd.GetOrdinal("id_usuario_ultima_alteracao")) ? null : rd.GetInt32(rd.GetOrdinal("id_usuario_ultima_alteracao"))
+            };
+            mapa[item.IdCidade] = item;
+        }
+
+        return mapa;
     }
 
-    private async Task<CondicaoPagamentos?> ObterCondicaoAsync(int id)
+    private async Task<CondicaoPagamentos?> ObterCondicaoAsync(int id) =>
+        (await ListarCondicoesAsync([id])).GetValueOrDefault(id);
+
+    // Uma consulta só para todos os ids (a listagem não faz uma consulta por linha).
+    private async Task<Dictionary<int, CondicaoPagamentos>> ListarCondicoesAsync(IEnumerable<int> ids)
     {
+        var mapa = new Dictionary<int, CondicaoPagamentos>();
+        var lista = ids.Distinct().ToArray();
+        if (lista.Length == 0) return mapa;
+
         await using var cmd = db.CreateCommand("""
             SELECT *
             FROM condicoes_pagamentos
-            WHERE id_condicao_pagamento = @id
+            WHERE id_condicao_pagamento = ANY(@ids)
             """);
-        cmd.Parameters.AddWithValue("@id", id);
+        cmd.Parameters.AddWithValue("@ids", lista);
 
         await using var rd = await cmd.ExecuteReaderAsync();
-        if (!await rd.ReadAsync()) return null;
-
-        return new CondicaoPagamentos
+        while (await rd.ReadAsync())
         {
-            IdCondicaoPagamento = rd.GetInt32(rd.GetOrdinal("id_condicao_pagamento")),
-            CondicaoPagamento = rd.GetString(rd.GetOrdinal("condicao_pagamento")),
-            NumeroParcela = rd.IsDBNull(rd.GetOrdinal("numero_parcela")) ? 0 : rd.GetInt32(rd.GetOrdinal("numero_parcela")),
-            PercentualJuro = rd.IsDBNull(rd.GetOrdinal("percentual_juro")) ? 0 : rd.GetDecimal(rd.GetOrdinal("percentual_juro")),
-            PercentualMulta = rd.IsDBNull(rd.GetOrdinal("percentual_multa")) ? 0 : rd.GetDecimal(rd.GetOrdinal("percentual_multa")),
-            PercentualDesconto = rd.IsDBNull(rd.GetOrdinal("percentual_desconto")) ? 0 : rd.GetDecimal(rd.GetOrdinal("percentual_desconto")),
-            Ativo = rd.IsDBNull(rd.GetOrdinal("ativo")) ? null : rd.GetBoolean(rd.GetOrdinal("ativo")),
-            DataCriacao = rd.GetDateTime(rd.GetOrdinal("data_criacao")),
-            DataUltimaAlteracao = rd.GetDateTime(rd.GetOrdinal("data_ultima_alteracao")),
-            IdUsuarioUltimaAlteracao = rd.IsDBNull(rd.GetOrdinal("id_usuario_ultima_alteracao")) ? null : rd.GetInt32(rd.GetOrdinal("id_usuario_ultima_alteracao"))
-        };
+            var item = new CondicaoPagamentos
+            {
+                IdCondicaoPagamento = rd.GetInt32(rd.GetOrdinal("id_condicao_pagamento")),
+                CondicaoPagamento = rd.GetString(rd.GetOrdinal("condicao_pagamento")),
+                NumeroParcela = rd.IsDBNull(rd.GetOrdinal("numero_parcela")) ? 0 : rd.GetInt32(rd.GetOrdinal("numero_parcela")),
+                PercentualJuro = rd.IsDBNull(rd.GetOrdinal("percentual_juro")) ? 0 : rd.GetDecimal(rd.GetOrdinal("percentual_juro")),
+                PercentualMulta = rd.IsDBNull(rd.GetOrdinal("percentual_multa")) ? 0 : rd.GetDecimal(rd.GetOrdinal("percentual_multa")),
+                PercentualDesconto = rd.IsDBNull(rd.GetOrdinal("percentual_desconto")) ? 0 : rd.GetDecimal(rd.GetOrdinal("percentual_desconto")),
+                Ativo = rd.IsDBNull(rd.GetOrdinal("ativo")) ? null : rd.GetBoolean(rd.GetOrdinal("ativo")),
+                DataCriacao = rd.GetDateTime(rd.GetOrdinal("data_criacao")),
+                DataUltimaAlteracao = rd.GetDateTime(rd.GetOrdinal("data_ultima_alteracao")),
+                IdUsuarioUltimaAlteracao = rd.IsDBNull(rd.GetOrdinal("id_usuario_ultima_alteracao")) ? null : rd.GetInt32(rd.GetOrdinal("id_usuario_ultima_alteracao"))
+            };
+            mapa[item.IdCondicaoPagamento] = item;
+        }
+
+        return mapa;
     }
 
     private static Clientes Mapear(NpgsqlDataReader rd) => new()

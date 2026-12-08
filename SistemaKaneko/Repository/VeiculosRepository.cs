@@ -23,13 +23,13 @@ public class VeiculosRepository(NpgsqlDataSource db, Banco banco)
 
         await rd.CloseAsync();
 
+        var estados = await ListarEstadosAsync(lista.Select(v => v.IdEstado).OfType<int>());
+        var marcas = await ListarMarcasAsync(lista.Select(v => v.IdMarca).OfType<int>());
+
         foreach (var v in lista)
         {
-            if (v.IdEstado.HasValue)
-                v.Estado = await ObterEstadoAsync(v.IdEstado.Value);
-
-            if (v.IdMarca.HasValue)
-                v.Marca = await ObterMarcaAsync(v.IdMarca.Value);
+            if (v.IdEstado is int idEstado) v.Estado = estados.GetValueOrDefault(idEstado);
+            if (v.IdMarca is int idMarca) v.Marca = marcas.GetValueOrDefault(idMarca);
         }
 
         return lista;
@@ -117,52 +117,76 @@ public class VeiculosRepository(NpgsqlDataSource db, Banco banco)
         cmd.Parameters.AddWithValue("@ativo", (object?)v.Ativo ?? DBNull.Value);
     }
 
-    private async Task<Estados?> ObterEstadoAsync(int id)
+    private async Task<Estados?> ObterEstadoAsync(int id) =>
+        (await ListarEstadosAsync([id])).GetValueOrDefault(id);
+
+    // Uma consulta só para todos os ids (a listagem não faz uma consulta por linha).
+    private async Task<Dictionary<int, Estados>> ListarEstadosAsync(IEnumerable<int> ids)
     {
+        var mapa = new Dictionary<int, Estados>();
+        var lista = ids.Distinct().ToArray();
+        if (lista.Length == 0) return mapa;
+
         await using var cmd = db.CreateCommand("""
             SELECT *
             FROM estados
-            WHERE id_estado = @id
+            WHERE id_estado = ANY(@ids)
             """);
-        cmd.Parameters.AddWithValue("@id", id);
+        cmd.Parameters.AddWithValue("@ids", lista);
 
         await using var rd = await cmd.ExecuteReaderAsync();
-        if (!await rd.ReadAsync()) return null;
-
-        return new Estados
+        while (await rd.ReadAsync())
         {
-            IdEstado = rd.GetInt32(rd.GetOrdinal("id_estado")),
-            Estado = rd.GetString(rd.GetOrdinal("estado")),
-            Uf = rd.GetString(rd.GetOrdinal("uf")),
-            IdPais = rd.IsDBNull(rd.GetOrdinal("id_pais")) ? 0 : rd.GetInt32(rd.GetOrdinal("id_pais")),
-            Ativo = rd.IsDBNull(rd.GetOrdinal("ativo")) ? false : rd.GetBoolean(rd.GetOrdinal("ativo")),
-            DataCriacao = rd.GetDateTime(rd.GetOrdinal("data_criacao")),
-            DataUltimaAlteracao = rd.GetDateTime(rd.GetOrdinal("data_ultima_alteracao")),
-            IdUsuarioUltimaAlteracao = rd.IsDBNull(rd.GetOrdinal("id_usuario_ultima_alteracao")) ? null : rd.GetInt32(rd.GetOrdinal("id_usuario_ultima_alteracao"))
-        };
+            var item = new Estados
+            {
+                IdEstado = rd.GetInt32(rd.GetOrdinal("id_estado")),
+                Estado = rd.GetString(rd.GetOrdinal("estado")),
+                Uf = rd.GetString(rd.GetOrdinal("uf")),
+                IdPais = rd.IsDBNull(rd.GetOrdinal("id_pais")) ? 0 : rd.GetInt32(rd.GetOrdinal("id_pais")),
+                Ativo = rd.IsDBNull(rd.GetOrdinal("ativo")) ? false : rd.GetBoolean(rd.GetOrdinal("ativo")),
+                DataCriacao = rd.GetDateTime(rd.GetOrdinal("data_criacao")),
+                DataUltimaAlteracao = rd.GetDateTime(rd.GetOrdinal("data_ultima_alteracao")),
+                IdUsuarioUltimaAlteracao = rd.IsDBNull(rd.GetOrdinal("id_usuario_ultima_alteracao")) ? null : rd.GetInt32(rd.GetOrdinal("id_usuario_ultima_alteracao"))
+            };
+            mapa[item.IdEstado] = item;
+        }
+
+        return mapa;
     }
 
-    private async Task<Marcas?> ObterMarcaAsync(int id)
+    private async Task<Marcas?> ObterMarcaAsync(int id) =>
+        (await ListarMarcasAsync([id])).GetValueOrDefault(id);
+
+    // Uma consulta só para todos os ids (a listagem não faz uma consulta por linha).
+    private async Task<Dictionary<int, Marcas>> ListarMarcasAsync(IEnumerable<int> ids)
     {
+        var mapa = new Dictionary<int, Marcas>();
+        var lista = ids.Distinct().ToArray();
+        if (lista.Length == 0) return mapa;
+
         await using var cmd = db.CreateCommand("""
             SELECT *
             FROM marcas
-            WHERE id_marca = @id
+            WHERE id_marca = ANY(@ids)
             """);
-        cmd.Parameters.AddWithValue("@id", id);
+        cmd.Parameters.AddWithValue("@ids", lista);
 
         await using var rd = await cmd.ExecuteReaderAsync();
-        if (!await rd.ReadAsync()) return null;
-
-        return new Marcas
+        while (await rd.ReadAsync())
         {
-            IdMarca = rd.GetInt32(rd.GetOrdinal("id_marca")),
-            Marca = rd.GetString(rd.GetOrdinal("marca")),
-            Ativo = rd.IsDBNull(rd.GetOrdinal("ativo")) ? false : rd.GetBoolean(rd.GetOrdinal("ativo")),
-            DataCriacao = rd.GetDateTime(rd.GetOrdinal("data_criacao")),
-            DataUltimaAlteracao = rd.GetDateTime(rd.GetOrdinal("data_ultima_alteracao")),
-            IdUsuarioUltimaAlteracao = rd.IsDBNull(rd.GetOrdinal("id_usuario_ultima_alteracao")) ? null : rd.GetInt32(rd.GetOrdinal("id_usuario_ultima_alteracao"))
-        };
+            var item = new Marcas
+            {
+                IdMarca = rd.GetInt32(rd.GetOrdinal("id_marca")),
+                Marca = rd.GetString(rd.GetOrdinal("marca")),
+                Ativo = rd.IsDBNull(rd.GetOrdinal("ativo")) ? false : rd.GetBoolean(rd.GetOrdinal("ativo")),
+                DataCriacao = rd.GetDateTime(rd.GetOrdinal("data_criacao")),
+                DataUltimaAlteracao = rd.GetDateTime(rd.GetOrdinal("data_ultima_alteracao")),
+                IdUsuarioUltimaAlteracao = rd.IsDBNull(rd.GetOrdinal("id_usuario_ultima_alteracao")) ? null : rd.GetInt32(rd.GetOrdinal("id_usuario_ultima_alteracao"))
+            };
+            mapa[item.IdMarca] = item;
+        }
+
+        return mapa;
     }
 
     private static Veiculos Mapear(NpgsqlDataReader rd) => new()

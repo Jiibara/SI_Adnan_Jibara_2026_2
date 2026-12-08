@@ -21,10 +21,11 @@ public class ServicosRepository(NpgsqlDataSource db, Banco banco)
 
         await rd.CloseAsync();
 
+        var categorias = await ListarCategoriasAsync(lista.Select(s => s.IdCategoriaServico).Where(id => id > 0));
+
         foreach (var s in lista)
         {
-            if (s.IdCategoriaServico > 0)
-                s.CategoriasServico = await ObterCategoriaAsync(s.IdCategoriaServico);
+            if (s.IdCategoriaServico > 0) s.CategoriasServico = categorias.GetValueOrDefault(s.IdCategoriaServico);
         }
 
         return lista;
@@ -103,27 +104,39 @@ public class ServicosRepository(NpgsqlDataSource db, Banco banco)
         cmd.Parameters.AddWithValue("@ativo", (object?)s.Ativo ?? DBNull.Value);
     }
 
-    private async Task<CategoriasServico?> ObterCategoriaAsync(int id)
+    private async Task<CategoriasServico?> ObterCategoriaAsync(int id) =>
+        (await ListarCategoriasAsync([id])).GetValueOrDefault(id);
+
+    // Uma consulta só para todos os ids (a listagem não faz uma consulta por linha).
+    private async Task<Dictionary<int, CategoriasServico>> ListarCategoriasAsync(IEnumerable<int> ids)
     {
+        var mapa = new Dictionary<int, CategoriasServico>();
+        var lista = ids.Distinct().ToArray();
+        if (lista.Length == 0) return mapa;
+
         await using var cmd = db.CreateCommand("""
             SELECT *
             FROM categorias_servicos
-            WHERE id_categoria_servico = @id
+            WHERE id_categoria_servico = ANY(@ids)
             """);
-        cmd.Parameters.AddWithValue("@id", id);
+        cmd.Parameters.AddWithValue("@ids", lista);
 
         await using var rd = await cmd.ExecuteReaderAsync();
-        if (!await rd.ReadAsync()) return null;
-
-        return new CategoriasServico
+        while (await rd.ReadAsync())
         {
-            IdCategoriaServico = rd.GetInt32(rd.GetOrdinal("id_categoria_servico")),
-            CategoriaServico = rd.GetString(rd.GetOrdinal("categoria_servico")),
-            Ativo = rd.IsDBNull(rd.GetOrdinal("ativo")) ? null : rd.GetBoolean(rd.GetOrdinal("ativo")),
-            DataCriacao = rd.GetDateTime(rd.GetOrdinal("data_criacao")),
-            DataUltimaAlteracao = rd.GetDateTime(rd.GetOrdinal("data_ultima_alteracao")),
-            IdUsuarioUltimaAlteracao = rd.IsDBNull(rd.GetOrdinal("id_usuario_ultima_alteracao")) ? null : rd.GetInt32(rd.GetOrdinal("id_usuario_ultima_alteracao"))
-        };
+            var item = new CategoriasServico
+            {
+                IdCategoriaServico = rd.GetInt32(rd.GetOrdinal("id_categoria_servico")),
+                CategoriaServico = rd.GetString(rd.GetOrdinal("categoria_servico")),
+                Ativo = rd.IsDBNull(rd.GetOrdinal("ativo")) ? null : rd.GetBoolean(rd.GetOrdinal("ativo")),
+                DataCriacao = rd.GetDateTime(rd.GetOrdinal("data_criacao")),
+                DataUltimaAlteracao = rd.GetDateTime(rd.GetOrdinal("data_ultima_alteracao")),
+                IdUsuarioUltimaAlteracao = rd.IsDBNull(rd.GetOrdinal("id_usuario_ultima_alteracao")) ? null : rd.GetInt32(rd.GetOrdinal("id_usuario_ultima_alteracao"))
+            };
+            mapa[item.IdCategoriaServico] = item;
+        }
+
+        return mapa;
     }
 
     private static Servicos Mapear(NpgsqlDataReader rd) => new()

@@ -22,8 +22,12 @@ public class CondicoesPagamentoRepository(NpgsqlDataSource db, Banco banco)
 
         await rd.CloseAsync();
 
+        // Parcelas de todas as condições numa consulta só (não uma por condição).
+        var parcelas = (await ListarParcelasAsync(lista.Select(c => c.IdCondicaoPagamento).ToArray()))
+            .ToLookup(p => p.IdCondicaoPagamento);
+
         foreach (var c in lista)
-            c.Parcelas = (await ListarParcelasAsync(c.IdCondicaoPagamento)).ToList();
+            c.Parcelas = parcelas[c.IdCondicaoPagamento].ToList();
 
         return lista;
     }
@@ -168,9 +172,10 @@ public class CondicoesPagamentoRepository(NpgsqlDataSource db, Banco banco)
         }
     }
 
-    private async Task<IEnumerable<Parcelas>> ListarParcelasAsync(int idCondicaoPagamento)
+    private async Task<IEnumerable<Parcelas>> ListarParcelasAsync(params int[] idsCondicaoPagamento)
     {
         var lista = new List<Parcelas>();
+        if (idsCondicaoPagamento.Length == 0) return lista;
 
         await using var cmd = db.CreateCommand("""
             SELECT p.id_condicao_pagamento, p.numero_parcela, p.percentual, p.dias,
@@ -178,11 +183,11 @@ public class CondicoesPagamentoRepository(NpgsqlDataSource db, Banco banco)
                    p.data_criacao, p.data_ultima_alteracao, p.id_usuario_ultima_alteracao
             FROM parcelas p
             LEFT JOIN formas_pagamentos f ON f.id_forma_pagamento = p.id_forma_pagamento
-            WHERE p.id_condicao_pagamento = @id
-            ORDER BY p.numero_parcela ASC;
+            WHERE p.id_condicao_pagamento = ANY(@ids)
+            ORDER BY p.id_condicao_pagamento, p.numero_parcela ASC;
             """);
 
-        cmd.Parameters.AddWithValue("@id", idCondicaoPagamento);
+        cmd.Parameters.AddWithValue("@ids", idsCondicaoPagamento);
 
         await using var rd = await cmd.ExecuteReaderAsync();
 
