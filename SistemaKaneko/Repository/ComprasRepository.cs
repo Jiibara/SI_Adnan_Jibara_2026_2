@@ -129,9 +129,6 @@ public class CompraRepository(NpgsqlDataSource db, Banco banco)
     {
         ValidarDatas(body);
 
-        _ = await ObterAsync(body.NumeroCompra)
-            ?? throw new KeyNotFoundException("Compra não encontrada.");
-
         await banco.TransacaoAsync(async (con, tx) =>
         {
             await using (var cmd = new NpgsqlCommand("""
@@ -168,7 +165,10 @@ public class CompraRepository(NpgsqlDataSource db, Banco banco)
             }
 
             foreach (var item in body.Produtos ?? [])
+            {
+                item.IdFornecedor = body.IdFornecedor;
                 await InserirItemAsync(con, tx, body.NumeroCompra, item);
+            }
         });
     }
 
