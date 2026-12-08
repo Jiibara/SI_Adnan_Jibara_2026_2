@@ -44,7 +44,10 @@ BCrypt · xUnit.
 ├── SistemaKaneko.Tests/            Testes automáticos (xUnit)
 │   ├── Unidade/                    Regras puras (CPF/CNPJ, perfis, histórico, situação da OS)
 │   └── Integracao/                 Regras no banco (notas, estoque, parcelas, usuários)
-└── docs/especificacao/             Especificação: requisitos, casos de uso, DER, dicionário, diagramas
+└── docs/
+    ├── especificacao/              Especificação: requisitos, casos de uso, DER, dicionário, diagramas
+    ├── adr/                        Decisões de arquitetura (o que foi decidido e por quê)
+    └── glossario.md                Termos do negócio e como aparecem no sistema
 ```
 
 ## Pré-requisitos
@@ -180,6 +183,8 @@ atualização correspondente.
 | [DER](docs/especificacao/03-der.md) · [Dicionário de dados](docs/especificacao/07-dicionario-de-dados.md) | Modelo de dados. |
 | [Classes](docs/especificacao/08-diagramas-classe.md) · [Sequência](docs/especificacao/09-diagramas-sequencia.md) · [Estados](docs/especificacao/11-maquinas-de-estados.md) | Diagramas. |
 | [Requisitos não funcionais](docs/especificacao/10-requisitos-nao-funcionais.md) | Segurança, integridade, desempenho. |
+| [Glossário](docs/glossario.md) | Termos do negócio (OS, aparelho, equipamento, notas, parcelas...). |
+| [Decisões de arquitetura](docs/adr/README.md) | Regras não óbvias e por que foram escolhidas. |
 | [`SistemaKaneko/Components/README.md`](SistemaKaneko/Components/README.md) | Componentes de tela e exemplos de uso. |
 
 ## Licença
