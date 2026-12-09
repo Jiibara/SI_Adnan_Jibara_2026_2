@@ -14,8 +14,13 @@ UC205, UC207) e são canceladas pelo cancelamento delas. Só as contas avulsas s
    diante (seletor: 30 dias, 90 dias, 12 meses ou todo o período); parcelas pendentes aparecem sempre. O mesmo vale
    para Contas a Receber e Contas a Pagar Avulsas.
 2. Clica em "Pagar" numa parcela pendente.
-3. Informa a data do pagamento, a forma de pagamento e, se houver, desconto, juros e multa em reais. A tela mostra
-   as regras da condição (percentuais) como referência e o **valor a pagar** = original − desconto + juros + multa.
+3. Confere a data do pagamento (hoje) e a forma de pagamento. O sistema calcula, com os percentuais da condição
+   de pagamento da nota (copiados para a parcela quando ela foi gerada):
+   - pago **até o vencimento**: desconto = valor × % desconto;
+   - pago **depois do vencimento**: multa = valor × % multa, e juros = valor × % juros × dias de atraso ÷ 30.
+
+   A tela mostra desconto, juros, multa, os dias de atraso e o **valor a pagar** = original − desconto + juros +
+   multa. Os valores não são digitados: a mesma conta é refeita ao gravar.
 4. Confirma; a parcela fica PAGA com valor, data e forma.
 
 ### Regras de negócio
@@ -23,7 +28,7 @@ UC205, UC207) e são canceladas pelo cancelamento delas. Só as contas avulsas s
 | RN | Regra |
 |---|---|
 | RN101 | Só parcela PENDENTE pode ser paga; a checagem é feita com a parcela travada. |
-| RN102 | Data do pagamento obrigatória; desconto, juros e multa não negativos; valor final maior que zero. |
+| RN102 | Data do pagamento obrigatória; desconto, juros e multa calculados pelo sistema (mesma regra da conta avulsa, UC304); valor final maior que zero. |
 | RN103 | Parcela paga impede o cancelamento da nota de origem (UC204). |
 
 ### Exceções
@@ -31,9 +36,8 @@ UC205, UC207) e são canceladas pelo cancelamento delas. Só as contas avulsas s
 | # | Mensagem |
 |---|---|
 | E1 | "A data do pagamento é obrigatória." |
-| E2 | "Desconto, juros e multa não podem ser negativos." |
-| E3 | "A conta a pagar não pode ser paga porque está com situação [situação]." |
-| E4 | "O valor final do pagamento deve ser maior que zero." |
+| E2 | "A conta a pagar não pode ser paga porque está com situação [situação]." |
+| E3 | "O valor final do pagamento deve ser maior que zero." |
 
 ---
 
@@ -41,7 +45,9 @@ UC205, UC207) e são canceladas pelo cancelamento delas. Só as contas avulsas s
 
 **Ator:** financeiro ("Editar" em Contas a Receber).
 
-**Fluxo principal:** igual ao UC301, na tela Contas a Receber, com o botão "Receber". A parcela fica RECEBIDO.
+**Fluxo principal:** igual ao UC301, na tela Contas a Receber, com o botão "Receber": desconto, juros e multa
+são calculados da mesma forma, com os percentuais da condição da nota de saída ou de serviço. A parcela fica
+RECEBIDO.
 
 | # | Mensagem |
 |---|---|

@@ -147,15 +147,15 @@
                     <div class="form-grid" style="--cols: repeat(3, minmax(120px, 1fr))">
                         <div class="field">
                             <label>Desconto (R$)</label>
-                            <InputNumero TValue="decimal" class="form-input" @bind-Value="pagamento.ValorDesconto" disabled />
+                            <input class="form-input readonly-field text-right" value="@Encargos.Desconto.ToString("C2", Br)" readonly />
                         </div>
                         <div class="field">
                             <label>Juros (R$)</label>
-                            <InputNumero TValue="decimal" class="form-input" @bind-Value="pagamento.ValorJuros" disabled />
+                            <input class="form-input readonly-field text-right" value="@Encargos.Juros.ToString("C2", Br)" readonly />
                         </div>
                         <div class="field">
                             <label>Multa (R$)</label>
-                            <InputNumero TValue="decimal" class="form-input" @bind-Value="pagamento.ValorMulta" disabled />
+                            <input class="form-input readonly-field text-right" value="@Encargos.Multa.ToString("C2", Br)" readonly />
                         </div>
                     </div>
 
@@ -164,7 +164,14 @@
                             <span>Valor calculado</span>
                             <strong>@ValorCalculado.ToString("C2", Br)</strong>
                         </div>
-                        <p>Valor original − desconto + juros + multa.</p>
+                        <p>
+                            Valor original − desconto + juros + multa, calculados pelo sistema: desconto até o vencimento;
+                            depois dele, multa e juros ao mês proporcionais aos dias de atraso.
+                            @if (Encargos.DiasAtraso > 0)
+                            {
+                                <span style="font-weight:600">@Encargos.DiasAtraso @(Encargos.DiasAtraso == 1 ? "dia" : "dias") de atraso.</span>
+                            }
+                        </p>
                     </div>
 
                     @if (contaPagamento.PercentualDesconto > 0 || contaPagamento.PercentualJuros > 0 || contaPagamento.PercentualMulta > 0)
@@ -220,9 +227,19 @@
 
     private decimal TotalPendente => (todas ?? []).Where(EhPendente).Sum(c => c.ValorTotal);
 
-    private decimal ValorCalculado => contaPagamento is null
-        ? 0
-        : Math.Round(contaPagamento.ValorOriginal - pagamento.ValorDesconto + pagamento.ValorJuros + pagamento.ValorMulta, 2, MidpointRounding.AwayFromZero);
+    // Calculados pelo sistema (UC102/UC103): desconto até o vencimento; depois, multa + juros ao mês
+    // proporcionais aos dias de atraso. O repositório refaz a mesma conta ao gravar (Utils/EncargosPagamento).
+    private EncargosPagamento.Resultado Encargos => contaPagamento is null
+        ? default
+        : EncargosPagamento.Calcular(
+            contaPagamento.ValorOriginal,
+            contaPagamento.DataVencimento,
+            pagamento.DataPagamento ?? DateTime.Today,
+            contaPagamento.PercentualJuros,
+            contaPagamento.PercentualMulta,
+            contaPagamento.PercentualDesconto);
+
+    private decimal ValorCalculado => Encargos.Total;
 
     protected override async Task OnInitializedAsync()
     {
@@ -288,10 +305,7 @@
         pagamento = new FormPagamento
         {
             DataPagamento = DateTime.Today,
-            IdFormaPagamento = conta.IdFormaPagamento?.ToString() ?? "",
-            ValorDesconto = 0,
-            ValorJuros = 0,
-            ValorMulta = 0
+            IdFormaPagamento = conta.IdFormaPagamento?.ToString() ?? ""
         };
     }
 
@@ -309,12 +323,6 @@
         if (pagamento.DataPagamento is not DateTime dataPagamento)
         {
             MostrarToast("Informe uma data de pagamento válida.", false);
-            return;
-        }
-
-        if (pagamento.ValorDesconto < 0 || pagamento.ValorJuros < 0 || pagamento.ValorMulta < 0)
-        {
-            MostrarToast("Desconto, juros e multa não podem ser negativos.", false);
             return;
         }
 
@@ -336,10 +344,7 @@
                 contaPagamento.IdFornecedor,
                 contaPagamento.NumeroParcela,
                 dataPagamento.Date,
-                idForma,
-                pagamento.ValorDesconto,
-                pagamento.ValorJuros,
-                pagamento.ValorMulta);
+                idForma);
 
             contaPagamento = null;
             MostrarToast("Pagamento registrado com sucesso!", true);
@@ -396,8 +401,5 @@
     {
         public DateTime? DataPagamento { get; set; } = DateTime.Today;
         public string IdFormaPagamento { get; set; } = "";
-        public decimal ValorDesconto { get; set; }
-        public decimal ValorJuros { get; set; }
-        public decimal ValorMulta { get; set; }
     }
 }

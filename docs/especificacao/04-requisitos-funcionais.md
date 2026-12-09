@@ -45,8 +45,8 @@ Cada requisito aponta para o caso de uso que o detalha. Prioridade: **E** essenc
 
 | RF | Requisito | Prioridade | Caso de uso |
 |---|---|---|---|
-| RF27 | Listar contas a pagar por nota, fornecedor, vencimento e situação; registrar o pagamento de uma parcela. | E | [UC301](05-casos-de-uso/financeiro.md#uc301--pagar-parcela-de-nota-de-entrada) |
-| RF28 | Listar contas a receber e registrar o recebimento de uma parcela. | E | [UC302](05-casos-de-uso/financeiro.md#uc302--receber-parcela) |
+| RF27 | Listar contas a pagar por nota, fornecedor, vencimento e situação; registrar o pagamento de uma parcela, com cálculo automático de juros, multa e desconto. | E | [UC301](05-casos-de-uso/financeiro.md#uc301--pagar-parcela-de-nota-de-entrada) |
+| RF28 | Listar contas a receber e registrar o recebimento de uma parcela, com cálculo automático de juros, multa e desconto. | E | [UC302](05-casos-de-uso/financeiro.md#uc302--receber-parcela) |
 | RF29 | Lançar contas a pagar avulsas (sem nota), em parcelas geradas pela condição de pagamento. | E | [UC303](05-casos-de-uso/financeiro.md#uc303--lançar-conta-a-pagar-avulsa) |
 | RF30 | Pagar conta avulsa com cálculo automático de juros, multa e desconto; cancelar conta avulsa sem pagamento. | E | [UC304](05-casos-de-uso/financeiro.md#uc304--pagar-conta-avulsa), [UC305](05-casos-de-uso/financeiro.md#uc305--cancelar-conta-avulsa) |
 | RF31 | Mostrar na tela inicial as contas vencidas e a vencer em 7 dias, o faturamento do mês, as OS em andamento e as pendências. | I | [UC306](05-casos-de-uso/financeiro.md#uc306--consultar-o-painel) |

@@ -127,7 +127,7 @@ A lista mostra também o **saldo em estoque** e o **custo médio**.
 | RN001 | A soma dos percentuais das parcelas deve ser 100%. |
 | RN002 | Toda parcela precisa de percentual, dias e forma de pagamento. |
 | RN003 | Os dias devem ser crescentes de uma parcela para a seguinte. |
-| RN004 | Juros (% ao mês, proporcional aos dias), multa e desconto são calculados automaticamente no pagamento das contas avulsas (UC304); nas contas de nota a tela apenas exibe essas regras. |
+| RN004 | Juros (% ao mês, proporcional aos dias), multa e desconto são calculados automaticamente no pagamento e no recebimento das contas: de nota (UC301, UC302) e avulsas (UC304). |
 
 ### Exceções
 

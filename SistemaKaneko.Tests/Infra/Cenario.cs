@@ -74,6 +74,21 @@ public static class Cenario
     }
 
     // Condição de pagamento com as parcelas informadas (percentual, dias após a emissão).
+    // Juros (% ao mês), multa e desconto da condição; as parcelas geradas pelas notas copiam esses percentuais.
+    public static async Task DefinirEncargosAsync(NpgsqlDataSource db, int idCondicao, decimal juros, decimal multa, decimal desconto)
+    {
+        await using var cmd = db.CreateCommand("""
+            UPDATE condicoes_pagamentos
+               SET percentual_juro = @juros, percentual_multa = @multa, percentual_desconto = @desconto
+             WHERE id_condicao_pagamento = @id
+            """);
+        cmd.Parameters.AddWithValue("@id", idCondicao);
+        cmd.Parameters.AddWithValue("@juros", juros);
+        cmd.Parameters.AddWithValue("@multa", multa);
+        cmd.Parameters.AddWithValue("@desconto", desconto);
+        await cmd.ExecuteNonQueryAsync();
+    }
+
     public static async Task<int> CriarCondicaoAsync(NpgsqlDataSource db, params (decimal Percentual, int Dias)[] parcelas)
     {
         await using var con = await db.OpenConnectionAsync();

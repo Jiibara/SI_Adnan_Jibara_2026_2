@@ -93,24 +93,20 @@ public class ContasReceberRepository(NpgsqlDataSource db, Banco banco)
         int idCliente,
         int numeroParcela,
         DateTime? dataRecebimento,
-        int? idFormaPagamento,
-        decimal valorDesconto = 0,
-        decimal valorJuros = 0,
-        decimal valorMulta = 0)
+        int? idFormaPagamento)
     {
         if (!dataRecebimento.HasValue)
             throw new InvalidOperationException("A data do recebimento é obrigatória.");
 
-        if (valorDesconto < 0 || valorJuros < 0 || valorMulta < 0)
-            throw new InvalidOperationException("Desconto, juros e multa não podem ser negativos.");
-
         await banco.TransacaoAsync(async (con, tx) =>
         {
-            decimal valorOriginal;
+            decimal valorOriginal, percentualJuros, percentualMulta, percentualDesconto;
+            DateTime dataVencimento;
             string situacao;
 
             await using (var cmd = new NpgsqlCommand("""
-                SELECT valor_original, situacao
+                SELECT valor_original, situacao, data_vencimento,
+                       percentual_juros, percentual_multa, percentual_desconto
                   FROM contas_receber
                  WHERE nota_numero = @numero
                    AND nota_modelo = @modelo
@@ -130,16 +126,20 @@ public class ContasReceberRepository(NpgsqlDataSource db, Banco banco)
 
                 valorOriginal = rd.GetDecimal(rd.GetOrdinal("valor_original"));
                 situacao = rd.GetString(rd.GetOrdinal("situacao"));
+                dataVencimento = rd.GetDateTime(rd.GetOrdinal("data_vencimento"));
+                percentualJuros = rd.IsDBNull(rd.GetOrdinal("percentual_juros")) ? 0 : rd.GetDecimal(rd.GetOrdinal("percentual_juros"));
+                percentualMulta = rd.IsDBNull(rd.GetOrdinal("percentual_multa")) ? 0 : rd.GetDecimal(rd.GetOrdinal("percentual_multa"));
+                percentualDesconto = rd.IsDBNull(rd.GetOrdinal("percentual_desconto")) ? 0 : rd.GetDecimal(rd.GetOrdinal("percentual_desconto"));
             }
 
             if (!string.Equals(situacao, "PENDENTE", StringComparison.OrdinalIgnoreCase))
                 throw new InvalidOperationException(
                     $"A conta a receber não pode ser recebida porque está com situação {situacao}.");
 
-            var valorTotal = Math.Round(
-                valorOriginal - valorDesconto + valorJuros + valorMulta,
-                2,
-                MidpointRounding.AwayFromZero);
+            // Desconto (até o vencimento) ou multa + juros (depois), pelos percentuais da parcela, que vêm da
+            // condição de pagamento da nota. Mesma conta que a tela mostra (Utils/EncargosPagamento).
+            var (valorDesconto, valorJuros, valorMulta, valorTotal, _) = SistemaKaneko.Utils.EncargosPagamento.Calcular(
+                valorOriginal, dataVencimento, dataRecebimento.Value, percentualJuros, percentualMulta, percentualDesconto);
 
             if (valorTotal <= 0)
                 throw new InvalidOperationException("O valor final do recebimento deve ser maior que zero.");

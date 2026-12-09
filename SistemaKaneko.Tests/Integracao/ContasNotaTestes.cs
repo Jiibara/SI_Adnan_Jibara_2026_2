@@ -4,19 +4,21 @@ using SistemaKaneko.Tests.Infra;
 namespace SistemaKaneko.Tests.Integracao;
 
 // Baixa das contas geradas pelas notas: pagar (contas a pagar, nota de entrada) e receber (contas a
-// receber, nota de saída). Só parcela PENDENTE é baixada, uma vez só, e o valor final é
-// original - desconto + juros + multa, que tem de ser maior que zero.
+// receber, nota de saída). Só parcela PENDENTE é baixada, uma vez só. Desconto, juros e multa são
+// calculados pelo sistema com os percentuais da condição (desconto até o vencimento; depois, multa e
+// juros ao mês × dias ÷ 30), e o valor final tem de ser maior que zero.
 [Collection(ColecaoBanco.Nome)]
 public class ContasNotaTestes(BancoTeste banco)
 {
     private ContaPagarRepository Pagar() => new(banco.Db, banco.Banco());
     private ContasReceberRepository Receber() => new(banco.Db, banco.Banco());
 
-    // Nota de entrada de 100,00 (10 x 10,00) confirmada, à vista em 30 dias: uma parcela a pagar.
-    private async Task<int> ContaAPagarAsync()
+    // Nota de entrada de 100,00 (10 x 10,00) confirmada, emitida hoje, em uma parcela que vence em 30 dias.
+    private async Task<int> ContaAPagarAsync(decimal juros = 0, decimal multa = 0, decimal desconto = 0)
     {
         var fornecedor = await Cenario.CriarFornecedorAsync(banco.Db);
         var condicao = await Cenario.CriarCondicaoAsync(banco.Db, (100m, 30));
+        await Cenario.DefinirEncargosAsync(banco.Db, condicao, juros, multa, desconto);
         var produto = await Cenario.CriarProdutoAsync(banco.Db);
 
         var notas = new NotaEntradaRepository(banco.Db, banco.Banco());
@@ -25,12 +27,13 @@ public class ContasNotaTestes(BancoTeste banco)
         return fornecedor;
     }
 
-    // Nota de saída de 100,00 (4 x 25,00) confirmada, em duas parcelas de 50,00.
-    private async Task<(int Cliente, string Numero)> ContaAReceberAsync()
+    // Nota de saída de 100,00 (4 x 25,00) confirmada, em duas parcelas de 50,00 (hoje e em 30 dias).
+    private async Task<(int Cliente, string Numero)> ContaAReceberAsync(decimal desconto = 0)
     {
         var fornecedor = await Cenario.CriarFornecedorAsync(banco.Db);
         var cliente = await Cenario.CriarClienteAsync(banco.Db);
         var condicao = await Cenario.CriarCondicaoAsync(banco.Db, (50m, 0), (50m, 30));
+        await Cenario.DefinirEncargosAsync(banco.Db, condicao, 0, 0, desconto);
         var produto = await Cenario.CriarProdutoAsync(banco.Db);
 
         var entradas = new NotaEntradaRepository(banco.Db, banco.Banco());
@@ -46,24 +49,38 @@ public class ContasNotaTestes(BancoTeste banco)
     // ===== Contas a pagar =====
 
     [SkippableFact]
-    public async Task Pagar_baixa_a_parcela_com_desconto_juros_e_multa()
+    public async Task Pagar_em_dia_aplica_o_desconto_da_condicao()
     {
         banco.Exigir();
-        var fornecedor = await ContaAPagarAsync();
+        var fornecedor = await ContaAPagarAsync(juros: 3m, multa: 2m, desconto: 5m);
         var forma = await Cenario.CriarFormaPagamentoAsync(banco.Db);
 
-        await Pagar().PagarAsync("1", "55", "1", fornecedor, 1, DateTime.Today, forma,
-            valorDesconto: 5.00m, valorJuros: 2.50m, valorMulta: 1.25m);
+        await Pagar().PagarAsync("1", "55", "1", fornecedor, 1, DateTime.Today, forma);
 
         var conta = await Pagar().ObterAsync("1", "55", "1", fornecedor, 1);
         Assert.NotNull(conta);
         Assert.Equal("PAGA", conta.Situacao);
-        Assert.Equal(98.75m, conta.ValorPago);      // 100,00 - 5,00 + 2,50 + 1,25
-        Assert.Equal(98.75m, conta.ValorTotal);
+        Assert.Equal(95.00m, conta.ValorPago);      // 100,00 - 5% de desconto
+        Assert.Equal(95.00m, conta.ValorTotal);
         Assert.Equal(100.00m, conta.ValorOriginal);  // o original não muda
-        Assert.Equal((5.00m, 2.50m, 1.25m), (conta.ValorDesconto, conta.ValorJuros, conta.ValorMulta));
+        Assert.Equal((5.00m, 0m, 0m), (conta.ValorDesconto, conta.ValorJuros, conta.ValorMulta));
         Assert.Equal(DateTime.Today, conta.DataPagamento);
         Assert.Equal(forma, conta.IdFormaPagamento);
+    }
+
+    [SkippableFact]
+    public async Task Pagar_com_atraso_cobra_multa_e_juros_proporcionais()
+    {
+        banco.Exigir();
+        var fornecedor = await ContaAPagarAsync(juros: 3m, multa: 2m, desconto: 5m);
+        var vencimento = DateTime.Today.AddDays(30);
+
+        await Pagar().PagarAsync("1", "55", "1", fornecedor, 1, vencimento.AddDays(15), null);
+
+        var conta = await Pagar().ObterAsync("1", "55", "1", fornecedor, 1);
+        // Multa 2% = 2,00; juros 3% ao mês × 15/30 = 1,50; sem desconto.
+        Assert.Equal((0m, 1.50m, 2.00m), (conta!.ValorDesconto, conta.ValorJuros, conta.ValorMulta));
+        Assert.Equal(103.50m, conta.ValorPago);
     }
 
     [SkippableFact]
@@ -74,7 +91,7 @@ public class ContasNotaTestes(BancoTeste banco)
         await Pagar().PagarAsync("1", "55", "1", fornecedor, 1, DateTime.Today, null);
 
         var ex = await Assert.ThrowsAsync<InvalidOperationException>(
-            () => Pagar().PagarAsync("1", "55", "1", fornecedor, 1, DateTime.Today, null, valorJuros: 10m));
+            () => Pagar().PagarAsync("1", "55", "1", fornecedor, 1, DateTime.Today, null));
         Assert.Equal("A conta a pagar não pode ser paga porque está com situação PAGA.", ex.Message);
 
         Assert.Equal(100.00m, (await Pagar().ObterAsync("1", "55", "1", fornecedor, 1))!.ValorPago);
@@ -96,17 +113,15 @@ public class ContasNotaTestes(BancoTeste banco)
     public async Task Pagar_recusa_dados_invalidos_e_nao_muda_a_parcela()
     {
         banco.Exigir();
-        var fornecedor = await ContaAPagarAsync();
+        var fornecedor = await ContaAPagarAsync(desconto: 100m);
         var contas = Pagar();
 
         Assert.Equal("A data do pagamento é obrigatória.", (await Assert.ThrowsAsync<InvalidOperationException>(
             () => contas.PagarAsync("1", "55", "1", fornecedor, 1, null, null))).Message);
 
-        Assert.Equal("Desconto, juros e multa não podem ser negativos.", (await Assert.ThrowsAsync<InvalidOperationException>(
-            () => contas.PagarAsync("1", "55", "1", fornecedor, 1, DateTime.Today, null, valorJuros: -1m))).Message);
-
+        // Desconto de 100% em dia zera o valor.
         Assert.Equal("O valor final do pagamento deve ser maior que zero.", (await Assert.ThrowsAsync<InvalidOperationException>(
-            () => contas.PagarAsync("1", "55", "1", fornecedor, 1, DateTime.Today, null, valorDesconto: 100m))).Message);
+            () => contas.PagarAsync("1", "55", "1", fornecedor, 1, DateTime.Today, null))).Message);
 
         Assert.Equal("Conta a pagar não encontrada.", (await Assert.ThrowsAsync<InvalidOperationException>(
             () => contas.PagarAsync("1", "55", "1", fornecedor, 2, DateTime.Today, null))).Message);
@@ -121,14 +136,14 @@ public class ContasNotaTestes(BancoTeste banco)
     public async Task Receber_baixa_so_a_parcela_informada()
     {
         banco.Exigir();
-        var (cliente, numero) = await ContaAReceberAsync();
+        var (cliente, numero) = await ContaAReceberAsync(desconto: 4m);
         var forma = await Cenario.CriarFormaPagamentoAsync(banco.Db);
 
-        await Receber().ReceberAsync(numero, "55", "1", cliente, 1, DateTime.Today, forma, valorDesconto: 2.00m);
+        await Receber().ReceberAsync(numero, "55", "1", cliente, 1, DateTime.Today, forma);
 
         var contas = (await Receber().ListarPorNotaAsync(numero, "55", "1", cliente)).OrderBy(c => c.NumeroParcela).ToList();
         Assert.Equal(["RECEBIDO", "PENDENTE"], contas.Select(c => c.Situacao));
-        Assert.Equal(48.00m, contas[0].ValorRecebido);  // 50,00 - 2,00
+        Assert.Equal(48.00m, contas[0].ValorRecebido);  // 50,00 - 4% de desconto
         Assert.Equal(DateTime.Today, contas[0].DataRecebimento);
         Assert.Equal(0m, contas[1].ValorRecebido);
     }
@@ -155,10 +170,35 @@ public class ContasNotaTestes(BancoTeste banco)
     public async Task Receber_recusa_valor_final_zero()
     {
         banco.Exigir();
-        var (cliente, numero) = await ContaAReceberAsync();
+        var (cliente, numero) = await ContaAReceberAsync(desconto: 100m);
 
         var ex = await Assert.ThrowsAsync<InvalidOperationException>(
-            () => Receber().ReceberAsync(numero, "55", "1", cliente, 1, DateTime.Today, null, valorDesconto: 50m));
+            () => Receber().ReceberAsync(numero, "55", "1", cliente, 1, DateTime.Today, null));
         Assert.Equal("O valor final do recebimento deve ser maior que zero.", ex.Message);
+    }
+
+    [SkippableFact]
+    public async Task Receber_com_atraso_cobra_multa_e_juros()
+    {
+        banco.Exigir();
+        var (cliente, numero) = await ContaAReceberAsync();
+        // Os percentuais ficam gravados na parcela: aqui, juros 6% ao mês e multa 2% na parcela que vence hoje.
+        await using (var cmd = banco.Db.CreateCommand("""
+            UPDATE contas_receber SET percentual_juros = 6, percentual_multa = 2
+             WHERE nota_numero = @numero AND nota_modelo = '55' AND nota_serie = '1'
+               AND id_cliente = @cliente AND numero_parcela = 1
+            """))
+        {
+            cmd.Parameters.AddWithValue("@numero", numero);
+            cmd.Parameters.AddWithValue("@cliente", cliente);
+            await cmd.ExecuteNonQueryAsync();
+        }
+
+        await Receber().ReceberAsync(numero, "55", "1", cliente, 1, DateTime.Today.AddDays(10), null);
+
+        var conta = (await Receber().ListarPorNotaAsync(numero, "55", "1", cliente)).Single(c => c.NumeroParcela == 1);
+        // Multa 2% de 50,00 = 1,00; juros 6% × 10/30 = 1,00.
+        Assert.Equal((1.00m, 1.00m), (conta.ValorJuros, conta.ValorMulta));
+        Assert.Equal(52.00m, conta.ValorRecebido);
     }
 }
