@@ -1,5 +1,6 @@
 ﻿using Npgsql;
 using SistemaKaneko.Models;
+using SistemaKaneko.Utils;
 
 namespace SistemaKaneko.Data;
 
@@ -58,6 +59,21 @@ public class NotaEntradaRepository(NpgsqlDataSource db, Banco banco)
 
         return lista;
     }
+
+    // Página da lista (tela de notas de entrada): pesquisa em número, série, modelo, fornecedor, situação e
+    // emissão; período pela emissão, com PENDENTE sempre; as mais recentes primeiro.
+    public Task<ResultadoPaginado<NotasEntradas>> ListarPaginaAsync(ConsultaPaginada consulta) =>
+        ListagemPaginada.ConsultarAsync(
+            db,
+            SelectBase,
+            """
+            (@desde IS NULL OR n.data_emissao >= @desde OR n.situacao = 'PENDENTE')
+            AND (@termo IS NULL OR concat_ws(' ', n.numero, n.serie, n.modelo, f.fornecedor, n.situacao,
+                                             to_char(n.data_emissao, 'DD/MM/YYYY')) ILIKE @termo)
+            """,
+            "n.data_emissao DESC, n.numero DESC, n.modelo, n.serie, n.id_fornecedor",
+            consulta,
+            Mapear);
 
     public async Task<IEnumerable<NotasEntradas>> ListarPorFornecedorAsync(int idFornecedor)
     {

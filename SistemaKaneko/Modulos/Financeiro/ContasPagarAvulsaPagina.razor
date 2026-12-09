@@ -31,19 +31,19 @@
     </PageHeader>
 
     <div class="table-card">
-        <FiltrosContaAvulsa Filtro="filtros" Fornecedores="fornecedores" OnAlterado="StateHasChanged" />
+        <FiltrosContaAvulsa Filtro="filtros" Fornecedores="fornecedores" OnAlterado="AlterarFiltrosAsync" />
 
         <div class="table-toolbar">
-            <FiltroPeriodo Dias="periodo" DiasChanged="AlterarPeriodoAsync"
+            <FiltroPeriodo Dias="lista.Periodo" DiasChanged="AlterarPeriodoAsync"
                            Observacao="Pendentes aparecem sempre." />
-            <span class="result-count">@Filtrados.Count de @(todas?.Count ?? 0) registro(s)</span>
+            <span class="result-count">@lista.Resultado.Total registro(s)</span>
         </div>
 
-        @if (carregando)
+        @if (lista.Carregando)
         {
             <div class="loading">Carregando contas a pagar avulsas...</div>
         }
-        else if (Filtrados.Count == 0)
+        else if (lista.Itens.Count == 0)
         {
             <EmptyState Title="Nenhuma conta a pagar avulsa encontrada"
                         Description="Cadastre uma nova conta ou altere os filtros da pesquisa." />
@@ -64,7 +64,7 @@
                         </tr>
                     </thead>
                     <tbody>
-                        @foreach (var conta in Filtrados)
+                        @foreach (var conta in lista.Itens)
                         {
                             var situacao = ContaAvulsa.Situacao(conta);
 
@@ -117,8 +117,9 @@
         }
 
         <div class="table-footer">
-            <span>Total de parcelas: <strong>@(todas?.Count ?? 0)</strong></span>
-            <span>Em aberto: <strong>@TotalEmAberto.ToString("C2", Br)</strong></span>
+            <span>Total de parcelas: <strong>@lista.Resultado.Total</strong></span>
+            <span>Em aberto: <strong>@lista.Resultado.Soma.ToString("C2", Br)</strong></span>
+            <Paginador Resultado="lista.Resultado" OnPagina="IrParaPaginaAsync" />
         </div>
     </div>
 </div>
@@ -276,7 +277,7 @@
               OnClose="FecharToast" />
 
 @code {
-    private List<ContasPagarAvulsa>? todas;
+    private readonly ListaPaginada<ContasPagarAvulsa> lista = new();
     private List<Fornecedores> fornecedores = [];
     private List<FormasPagamento> formasPagamento = [];
 
@@ -285,7 +286,6 @@
 
     private readonly FiltroContaAvulsa filtros = new();
 
-    private bool carregando = true;
     private bool mostrandoForm;
     private bool salvando;
     private bool gerandoParcelas;
@@ -305,10 +305,6 @@
 
     private CondicaoPagamentos? condicaoAtual;
 
-    private decimal TotalEmAberto =>
-        (todas ?? []).Where(c => ContaAvulsa.Situacao(c) is "PENDENTE" or "PARCIAL" or "VENCIDA")
-            .Sum(c => Math.Max(0, c.ValorTotal - c.ValorPago));
-
     // Mesma conta que a janela de pagamento mostra e o repositório grava; aqui só para recusar total zero.
     private EncargosPagamento.Resultado Encargos => contaPagamento is null
         ? default
@@ -320,12 +316,6 @@
             contaPagamento.PercentualMulta,
             contaPagamento.PercentualDesconto);
 
-    private List<ContasPagarAvulsa> Filtrados =>
-        (todas ?? [])
-            .Where(conta => filtros.Aceita(conta, ContaAvulsa.Situacao(conta)))
-            .OrderBy(c => c.DataVencimento).ThenBy(c => c.NumeroParcela)
-            .ToList();
-
     protected override async Task OnInitializedAsync()
     {
         await CarregarAsync();
@@ -334,31 +324,47 @@
     }
 
     // Período da lista (Utils/Periodo): o corte é feito no banco ao carregar.
-    private int? periodo = Periodo.Padrao;
-
     private async Task AlterarPeriodoAsync(int? dias)
     {
-        periodo = dias;
+        lista.AlterarPeriodo(dias);
         await CarregarAsync();
+    }
+
+    // Texto e filtros vão para o banco: espera o usuário parar de digitar/escolher e volta à página 1.
+    private async Task AlterarFiltrosAsync()
+    {
+        lista.Consulta.Texto = filtros.Texto;
+        if (await lista.EsperarAsync())
+            await CarregarAsync();
+    }
+
+    private async Task IrParaPaginaAsync(int pagina)
+    {
+        lista.IrPara(pagina);
+        await CarregarAsync();
+    }
+
+    public override void Dispose()
+    {
+        lista.Dispose();
+        base.Dispose();
     }
 
     private async Task CarregarAsync()
     {
-        carregando = true;
-
         try
         {
-            todas = await ContasRepo.ListarAsync(Periodo.Desde(periodo));
+            await lista.CarregarAsync(c => ContasRepo.ListarPaginaAsync(
+                c,
+                int.TryParse(filtros.Fornecedor, out var idFornecedor) ? idFornecedor : null,
+                filtros.Situacao,
+                filtros.VencimentoInicial,
+                filtros.VencimentoFinal));
         }
         catch (Exception ex)
         {
             Logger.LogError(ex, "Falha ao carregar contas a pagar avulsas");
-            todas ??= [];
             MostrarToast("Não foi possível carregar as contas a pagar avulsas.", false);
-        }
-        finally
-        {
-            carregando = false;
         }
     }
     private string NomeFornecedor(int idFornecedor)
@@ -526,19 +532,7 @@
 
         try
         {
-            var existentes = todas ?? [];
-            var notaDuplicada = existentes.Any(c =>
-                c.NotaNumero == form.NotaNumero.Trim() &&
-                c.NotaModelo == form.NotaModelo.Trim() &&
-                c.NotaSerie == form.NotaSerie.Trim() &&
-                c.IdFornecedor == form.IdFornecedor.Value);
-
-            if (notaDuplicada)
-            {
-                MostrarToast("Já existe uma conta cadastrada para essa nota e fornecedor.", false);
-                return;
-            }
-
+            // Nota repetida (mesma chave) é recusada pelo banco: o catch do 23505 mostra a mensagem.
             // Todas as parcelas numa transação só: ou grava a conta inteira, ou nenhuma parcela.
             var contas = parcelasGeradas.Select(parcela => new ContasPagarAvulsa
                 {
@@ -733,13 +727,8 @@
     private void SolicitarCancelamento(ContasPagarAvulsa conta)
     {
         if (SemPermissao(ModulosSistema.ContasPagarAvulsa, Acao.Cancelar)) return;
-        var parcelas = (todas ?? []).Where(c =>
-            c.NotaNumero == conta.NotaNumero &&
-            c.NotaModelo == conta.NotaModelo &&
-            c.NotaSerie == conta.NotaSerie &&
-            c.IdFornecedor == conta.IdFornecedor).ToList();
-
-        if (parcelas.Any(c => ContaAvulsa.Situacao(c) == "PAGA" || c.ValorPago > 0))
+        // As outras parcelas da nota podem estar em outra página: o repositório confere todas ao cancelar.
+        if (ContaAvulsa.Situacao(conta) == "PAGA" || conta.ValorPago > 0)
         {
             MostrarToast("Não é possível cancelar: existe parcela paga nesta conta.", false);
             return;

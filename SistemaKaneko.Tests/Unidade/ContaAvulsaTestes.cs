@@ -66,14 +66,11 @@ public class ContaAvulsaTestes
     }
 
     [Fact]
-    public void Filtro_por_texto_fornecedor_situacao_e_vencimento()
+    public void Filtro_ativo_e_limpar()
     {
-        var conta = new ContasPagarAvulsa { NotaNumero = "123", IdFornecedor = 5, DataVencimento = Hoje };
         var filtro = new FiltroContaAvulsa { Texto = "123", Fornecedor = "5", Situacao = "PENDENTE", VencimentoInicial = Hoje, VencimentoFinal = Hoje };
 
         Assert.True(filtro.Ativo);
-        Assert.True(filtro.Aceita(conta, "PENDENTE"));
-        Assert.False(filtro.Aceita(conta, "PAGA"));
 
         filtro.Limpar();
         Assert.False(filtro.Ativo);

@@ -355,6 +355,34 @@
         font-weight: 600;
     }
 
+/* Paginador das listas paginadas no servidor (Components/Paginador) */
+.paginador {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    margin-left: auto;
+}
+
+    .paginador .btn-small {
+        min-width: 30px;
+    }
+
+.paginador-faixa,
+.paginador-pagina {
+    color: var(--k-texto-suave);
+    white-space: nowrap;
+}
+
+.paginador-faixa {
+    margin-right: 8px;
+}
+
+.table-footer {
+    gap: 16px;
+    align-items: center;
+    flex-wrap: wrap;
+}
+
 .loading, .empty-state {
     display: flex;
     flex-direction: column;

@@ -168,5 +168,9 @@ Registro de quem e quando alterou cada linha, gravado pelo próprio banco em tod
 Corte por data nas listas que crescem sempre (notas, contas, OS): 90 dias por padrão, ajustável na tela. O que
 está em aberto aparece sempre ([ADR 0006](adr/0006-listas-por-periodo.md)).
 
+**Página da lista**:
+As mesmas listas mostram 50 linhas por vez, com "anterior/próxima"; a pesquisa e o total são feitos no banco
+([ADR 0009](adr/0009-paginacao-no-servidor.md)).
+
 **Em aberto**:
 Nota ou conta PENDENTE, ou OS ainda não fechada.

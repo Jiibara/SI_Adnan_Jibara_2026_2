@@ -143,6 +143,7 @@ saída), e sem nota ativa daquele tipo.
 situação (com cor: aberta, fechada, cancelada), com pesquisa por qualquer coluna. Cada linha tem "Abertura OS"
 (consulta), "Parte Técnica" (com permissão no módulo OS Técnica) e "Excluir" (com "Excluir").
 A lista abre com as OS atendidas nos últimos 90 dias (seletor: 30 dias, 90 dias, 12 meses ou todo o período); as OS
-ainda não fechadas aparecem sempre, qualquer que seja a data.
+ainda não fechadas aparecem sempre, qualquer que seja a data. A lista mostra 50 OS por página e a pesquisa procura
+no banco.
 
 **Regra:** uma OS que já tenha nota vinculada não pode ser excluída (a nota a referencia).

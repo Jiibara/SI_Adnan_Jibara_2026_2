@@ -7,7 +7,11 @@
        <Cabecalho><tr><th>Estado</th>...</tr></Cabecalho>
        <Linha Context="e"><tr @key="e.IdEstado"><td>@e.Estado</td>...</tr></Linha>
        <Rodape><span>Total: <strong>@todos.Count</strong></span></Rodape>
-   </TabelaCadastro> *@
+   </TabelaCadastro>
+
+   Lista paginada no servidor (notas, contas, OS; Components/ListaPaginada): Itens = a página, Paginado =
+   o resultado (contador com o total e Paginador no rodapé), OnPagina troca de página; a pesquisa
+   (FiltroChanged) vai para o banco. *@
 
 <div class="table-card">
     <div class="table-toolbar">
@@ -15,7 +19,7 @@
                    ValueChanged="FiltroChanged"
                    Placeholder="@Placeholder" />
         @Filtros
-        <span class="result-count">@Itens.Count registro(s)</span>
+        <span class="result-count">@(Paginado?.Total ?? Itens.Count) registro(s)</span>
     </div>
 
     @if (Carregando)
@@ -46,6 +50,10 @@
 
     <div class="table-footer">
         @Rodape
+        @if (Paginado is not null)
+        {
+            <Paginador Resultado="Paginado" OnPagina="OnPagina" />
+        }
     </div>
 </div>
 
@@ -68,4 +76,8 @@
     [Parameter, EditorRequired] public RenderFragment Cabecalho { get; set; } = default!;
     [Parameter, EditorRequired] public RenderFragment<TItem> Linha { get; set; } = default!;
     [Parameter] public RenderFragment? Rodape { get; set; }
+
+    // Lista paginada no servidor: total e página (o Paginador aparece no rodapé).
+    [Parameter] public IResultadoPaginado? Paginado { get; set; }
+    [Parameter] public EventCallback<int> OnPagina { get; set; }
 }

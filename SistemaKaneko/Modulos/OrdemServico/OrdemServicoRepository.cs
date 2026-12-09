@@ -1,5 +1,6 @@
 ﻿using Npgsql;
 using SistemaKaneko.Models;
+using SistemaKaneko.Utils;
 
 namespace SistemaKaneko.Data;
 
@@ -62,6 +63,33 @@ public class OrdemServicoRepository(NpgsqlDataSource db, Banco banco)
 
         await CarregarTecnicosAsync(lista);
         return lista;
+    }
+
+    // Página da lista (tela de ordens de serviço): pesquisa em número, cliente, aparelho, modelo, técnicos,
+    // situação e data de atendimento; período pelo atendimento, com OS não fechada (ou sem data) sempre.
+    public async Task<ResultadoPaginado<OrdemServicos>> ListarPaginaAsync(ConsultaPaginada consulta)
+    {
+        var pagina = await ListagemPaginada.ConsultarAsync(
+            db,
+            SelectBase,
+            """
+            (@desde IS NULL
+             OR o.data_atendimento IS NULL
+             OR o.data_atendimento >= @desde
+             OR COALESCE(s.situacao_os, '') !~* @padraoFechada)
+            AND (@termo IS NULL
+                 OR concat_ws(' ', o.numero_os, c.cliente, a.aparelho, o.modelo_aparelho, s.situacao_os,
+                              to_char(o.data_atendimento, 'DD/MM/YYYY')) ILIKE @termo
+                 OR EXISTS (SELECT 1 FROM servicos_os so
+                             WHERE so.numero_os = o.numero_os AND so.tecnico ILIKE @termo))
+            """,
+            "o.numero_os DESC",
+            consulta,
+            Mapear,
+            cmd => cmd.Parameters.AddWithValue("@padraoFechada", PadraoFechada));
+
+        await CarregarTecnicosAsync(pagina.Itens);
+        return pagina;
     }
 
     private async Task CarregarTecnicosAsync(List<OrdemServicos> ordens)

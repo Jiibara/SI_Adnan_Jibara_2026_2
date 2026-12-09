@@ -1,6 +1,7 @@
 ﻿
 using Npgsql;
 using SistemaKaneko.Models;
+using SistemaKaneko.Utils;
 
 namespace SistemaKaneko.Data;
 
@@ -78,6 +79,23 @@ public class NotaSaidaRepository(NpgsqlDataSource db, Banco banco)
 
         return list;
     }
+
+    // Página da lista (telas de nota de saída e de serviço): pesquisa em número, série, modelo, OS, cliente,
+    // situação e emissão; período pela emissão, com PENDENTE sempre; mesma ordem da lista completa.
+    public Task<ResultadoPaginado<NotasSaidas>> ListarPaginaAsync(string tipoNota, ConsultaPaginada consulta) =>
+        ListagemPaginada.ConsultarAsync(
+            db,
+            SelectBase,
+            """
+            n.tipo_nota = @tipoNota
+            AND (@desde IS NULL OR n.data_emissao >= @desde OR n.situacao = 'PENDENTE')
+            AND (@termo IS NULL OR concat_ws(' ', n.numero, n.serie, n.modelo, 'OS ' || n.numero_os, c.cliente,
+                                             n.situacao, to_char(n.data_emissao, 'DD/MM/YYYY')) ILIKE @termo)
+            """,
+            "n.modelo, n.serie, lpad(n.numero, 9, '0') DESC, n.id_cliente",
+            consulta,
+            Map,
+            cmd => cmd.Parameters.AddWithValue("@tipoNota", tipoNota));
 
     public async Task<List<NotasSaidas>> ListarPorClienteAsync(int idCliente)
     {

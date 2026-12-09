@@ -164,24 +164,47 @@ Os componentes substituem marcação visual repetida. As regras específicas de 
 
 `Filtros` (opcional) põe controles na barra, entre a pesquisa e o contador.
 
+**Lista paginada no servidor** (notas, contas, OS; ADR 0009): a página guarda um `ListaPaginada<T>`
+(`Components/ListaPaginada.cs`: consulta, página carregada, espera da digitação) e passa a página e o resultado;
+o contador mostra o total e o `Paginador` aparece no rodapé.
+
+```razor
+<TabelaCadastro Itens="@lista.Itens" Filtro="@lista.Texto" FiltroChanged="PesquisarAsync"
+                Paginado="lista.Resultado" OnPagina="IrParaPaginaAsync" Carregando="@lista.Carregando" ...>
+
+@code {
+    private readonly ListaPaginada<NotasEntradas> lista = new();
+    private async Task PesquisarAsync(string t) { if (await lista.PesquisarAsync(t)) await CarregarAsync(); }
+    private async Task IrParaPaginaAsync(int p) { lista.IrPara(p); await CarregarAsync(); }
+    // CarregarAsync: try { await lista.CarregarAsync(Repo.ListarPaginaAsync); } catch { log + toast }
+    public override void Dispose() { lista.Dispose(); base.Dispose(); }
+}
+```
+
+O repositório monta a página com `Data/ListagemPaginada.ConsultarAsync` (SELECT da lista, condição com `@termo` e
+`@desde`, ordem e, se o rodapé mostra valor, a soma).
+
+### Paginador
+
+"51–100 de 336" e botões « ‹ › » (some quando tudo cabe numa página). Já vem no rodapé do `TabelaCadastro` com
+`Paginado`; telas de layout próprio usam direto: `<Paginador Resultado="lista.Resultado" OnPagina="IrParaPaginaAsync" />`.
+
 ### FiltroPeriodo (listas que crescem sempre: notas, contas, OS)
 
 Seletor "Últimos 30 dias / 90 dias / 12 meses / Todo o período" (`Utils/Periodo`, padrão 90 dias). A tela guarda
-os dias e recarrega a lista; o corte é feito **no banco** (`ListarAsync(desde)`; nas notas de saída, `ListarAsync(tipoNota, desde)`), e o
+os dias e recarrega a lista; o corte é feito **no banco** (`ConsultaPaginada.Desde`, via `ListaPaginada.AlterarPeriodo`), e o
 que está em aberto (nota/conta PENDENTE, OS não fechada) aparece qualquer que seja a data.
 
 ```razor
 <TabelaCadastro ...>
     <Filtros>
-        <FiltroPeriodo Dias="periodo" DiasChanged="AlterarPeriodoAsync" Observacao="Pendentes aparecem sempre." />
+        <FiltroPeriodo Dias="lista.Periodo" DiasChanged="AlterarPeriodoAsync" Observacao="Pendentes aparecem sempre." />
     </Filtros>
     ...
 </TabelaCadastro>
 
 @code {
-    private int? periodo = Periodo.Padrao;
-    private async Task AlterarPeriodoAsync(int? dias) { periodo = dias; await CarregarAsync(); }
-    // CarregarAsync: await Repo.ListarAsync(Periodo.Desde(periodo))
+    private async Task AlterarPeriodoAsync(int? dias) { lista.AlterarPeriodo(dias); await CarregarAsync(); }
 }
 ```
 

@@ -1,5 +1,6 @@
 ﻿using Npgsql;
 using SistemaKaneko.Models;
+using SistemaKaneko.Utils;
 
 namespace SistemaKaneko.Data;
 
@@ -68,6 +69,54 @@ public class ContaPagarAvulsaRepository(NpgsqlDataSource db, Banco banco)
 
         return lista;
     }
+
+    // Situação exibida na tela, igual a Telas/ContaAvulsa.Situacao: PAGA/PARCIAL também pelo valor pago,
+    // VENCIDA = pendente com vencimento passado.
+    private const string SituacaoExibida = """
+        CASE WHEN upper(situacao) = 'CANCELADA' THEN 'CANCELADA'
+             WHEN upper(situacao) = 'PAGA' OR (valor_original > 0 AND valor_pago >= valor_original) THEN 'PAGA'
+             WHEN upper(situacao) = 'PARCIAL' OR (valor_pago > 0 AND valor_pago < valor_original) THEN 'PARCIAL'
+             WHEN data_vencimento < CURRENT_DATE THEN 'VENCIDA'
+             ELSE 'PENDENTE' END
+        """;
+
+    // Página da lista (tela de contas avulsas): pesquisa em nota, fornecedor, parcela e situação; filtros de
+    // fornecedor, situação exibida e faixa de vencimento; período pelo vencimento, com PENDENTE/PARCIAL sempre.
+    // Soma = valor em aberto (total − pago das parcelas não pagas nem canceladas) de tudo o que atende ao filtro.
+    public Task<ResultadoPaginado<ContasPagarAvulsa>> ListarPaginaAsync(
+        ConsultaPaginada consulta,
+        int? idFornecedor = null,
+        string? situacao = null,
+        DateTime? vencimentoInicial = null,
+        DateTime? vencimentoFinal = null) =>
+        ListagemPaginada.ConsultarAsync(
+            db,
+            SelectBase,
+            $"""
+            (@desde IS NULL OR data_vencimento >= @desde OR situacao IN ('PENDENTE', 'PARCIAL'))
+            AND (@idFornecedor IS NULL OR id_fornecedor = @idFornecedor)
+            AND (@situacao IS NULL OR ({SituacaoExibida}) = @situacao)
+            AND (@vencimentoInicial IS NULL OR data_vencimento >= @vencimentoInicial)
+            AND (@vencimentoFinal IS NULL OR data_vencimento <= @vencimentoFinal)
+            AND (@termo IS NULL OR concat_ws(' ', nota_numero, nota_modelo, nota_serie, id_fornecedor,
+                    (SELECT f.fornecedor FROM fornecedores f WHERE f.id_fornecedor = contas_pagar_avulsa.id_fornecedor),
+                    numero_parcela, total_parcelas, {SituacaoExibida}) ILIKE @termo)
+            """,
+            "data_vencimento, nota_numero, numero_parcela",
+            consulta,
+            Map,
+            cmd =>
+            {
+                cmd.Parameters.Add(new NpgsqlParameter("@idFornecedor", NpgsqlTypes.NpgsqlDbType.Integer) { Value = (object?)idFornecedor ?? DBNull.Value });
+                cmd.Parameters.Add(new NpgsqlParameter("@situacao", NpgsqlTypes.NpgsqlDbType.Text) { Value = string.IsNullOrWhiteSpace(situacao) ? DBNull.Value : situacao });
+                cmd.Parameters.Add(new NpgsqlParameter("@vencimentoInicial", NpgsqlTypes.NpgsqlDbType.Date) { Value = (object?)vencimentoInicial?.Date ?? DBNull.Value });
+                cmd.Parameters.Add(new NpgsqlParameter("@vencimentoFinal", NpgsqlTypes.NpgsqlDbType.Date) { Value = (object?)vencimentoFinal?.Date ?? DBNull.Value });
+            },
+            soma: """
+                sum(GREATEST(0, "ValorTotal" - "ValorPago"))
+                    FILTER (WHERE upper("Situacao") NOT IN ('CANCELADA', 'PAGA')
+                              AND NOT ("ValorOriginal" > 0 AND "ValorPago" >= "ValorOriginal"))
+                """);
 
     public async Task<ContasPagarAvulsa?> ObterAsync(
         string notaNumero, string notaModelo, string notaSerie, int idFornecedor, int numeroParcela)

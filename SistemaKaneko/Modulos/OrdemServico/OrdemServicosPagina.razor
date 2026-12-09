@@ -28,15 +28,18 @@
         </Action>
     </PageHeader>
 
-    <TabelaCadastro Itens="@Filtrados"
-                    @bind-Filtro="filtro"
+    <TabelaCadastro Itens="@lista.Itens"
+                    Filtro="@lista.Texto"
+                    FiltroChanged="PesquisarAsync"
+                    Paginado="lista.Resultado"
+                    OnPagina="IrParaPaginaAsync"
                     Placeholder="Pesquisar número, cliente, aparelho, técnico ou situação..."
-                    Carregando="@carregando"
+                    Carregando="@lista.Carregando"
                     TextoCarregando="Carregando ordens de serviço..."
                     TituloVazio="Nenhuma ordem de serviço encontrada"
                     DescricaoVazio="Cadastre uma nova OS ou altere sua pesquisa.">
         <Filtros>
-            <FiltroPeriodo Dias="periodo" DiasChanged="AlterarPeriodoAsync" Observacao="OS abertas aparecem sempre." />
+            <FiltroPeriodo Dias="lista.Periodo" DiasChanged="AlterarPeriodoAsync" Observacao="OS abertas aparecem sempre." />
         </Filtros>
         <Cabecalho>
             <tr>
@@ -90,7 +93,7 @@
             </tr>
         </Linha>
         <Rodape>
-            <span>Total de ordens de serviço: <strong>@(todos?.Count ?? 0)</strong></span>
+            <span>Total de ordens de serviço: <strong>@lista.Resultado.Total</strong></span>
         </Rodape>
     </TabelaCadastro>
 </div>
@@ -116,33 +119,9 @@
               OnClose="FecharToast" />
 
 @code {
-    private List<OrdemServicos>? todos;
-    private string filtro = "";
-    private bool carregando = true;
+    private readonly ListaPaginada<OrdemServicos> lista = new();
     private bool excluindo;
     private OrdemServicos? confirmandoExclusao;
-
-    private List<OrdemServicos> Filtrados
-    {
-        get
-        {
-            if (todos is null) return [];
-
-            var pesquisa = filtro.Trim();
-
-            if (pesquisa.Length == 0)
-                return todos;
-
-            return todos.Where(o =>
-            {
-                var texto = $"{o.NumeroOs} {NomeCliente(o)} {o.Aparelho?.Aparelho} " +
-                            $"{o.ModeloAparelho} {TextoTecnicos(o)} {o.SituacaoOs?.SituacaoOs} " +
-                            $"{(o.DataAtendimento == default ? "" : o.DataAtendimento.ToString("dd/MM/yyyy", Br))}";
-
-                return texto.Contains(pesquisa, StringComparison.OrdinalIgnoreCase);
-            }).ToList();
-        }
-    }
 
     private static string NomeCliente(OrdemServicos o) =>
         o.Cliente?.Cliente is { Length: > 0 } nome
@@ -192,31 +171,41 @@
         Nav.NavigateTo($"/ordensservico/tecnica/{numeroOs}?consulta=true");
 
     // Período da lista (Utils/Periodo): o corte é feito no banco ao carregar.
-    private int? periodo = Periodo.Padrao;
 
     private async Task AlterarPeriodoAsync(int? dias)
     {
-        periodo = dias;
+        lista.AlterarPeriodo(dias);
         await CarregarAsync();
+    }
+
+    private async Task PesquisarAsync(string texto)
+    {
+        if (await lista.PesquisarAsync(texto))
+            await CarregarAsync();
+    }
+
+    private async Task IrParaPaginaAsync(int pagina)
+    {
+        lista.IrPara(pagina);
+        await CarregarAsync();
+    }
+
+    public override void Dispose()
+    {
+        lista.Dispose();
+        base.Dispose();
     }
 
     private async Task CarregarAsync()
     {
-        carregando = true;
-
         try
         {
-            todos = (await OsRepo.ListarAsync(Periodo.Desde(periodo)))?.ToList() ?? [];
+            await lista.CarregarAsync(OsRepo.ListarPaginaAsync);
         }
         catch (Exception ex)
         {
             Logger.LogError(ex, "Falha ao listar ordens de serviço");
-            todos ??= [];
             MostrarToast("Não foi possível carregar as ordens de serviço.", false);
-        }
-        finally
-        {
-            carregando = false;
         }
     }
 

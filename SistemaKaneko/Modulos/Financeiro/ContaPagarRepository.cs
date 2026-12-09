@@ -1,5 +1,6 @@
 ﻿using Npgsql;
 using SistemaKaneko.Models;
+using SistemaKaneko.Utils;
 
 namespace SistemaKaneko.Data;
 
@@ -37,6 +38,25 @@ public class ContaPagarRepository(NpgsqlDataSource db, Banco banco)
 
         return lista;
     }
+
+    // Página da lista (tela de contas a pagar): pesquisa em nota, fornecedor, parcela e situação exibida
+    // (VENCIDA = pendente com vencimento passado); período pelo vencimento, com PENDENTE sempre.
+    // Soma = valor em aberto (pendentes) de tudo o que atende ao filtro.
+    public Task<ResultadoPaginado<ContasPagar>> ListarPaginaAsync(ConsultaPaginada consulta) =>
+        ListagemPaginada.ConsultarAsync(
+            db,
+            SelectBase,
+            """
+            (@desde IS NULL OR cp.data_vencimento >= @desde OR cp.situacao = 'PENDENTE')
+            AND (@termo IS NULL OR concat_ws(' ', cp.nota_numero, cp.nota_modelo, cp.nota_serie, cp.id_fornecedor,
+                    f.fornecedor, cp.numero_parcela, cp.total_parcelas,
+                    CASE WHEN cp.situacao = 'PENDENTE' AND cp.data_vencimento < CURRENT_DATE THEN 'VENCIDA'
+                         ELSE cp.situacao END) ILIKE @termo)
+            """,
+            "cp.data_vencimento, cp.nota_numero, cp.nota_serie, cp.nota_modelo, cp.numero_parcela",
+            consulta,
+            Map,
+            soma: "sum(valor_total) FILTER (WHERE situacao = 'PENDENTE')");
 
     public async Task<List<ContasPagar>> ListarPorNotaAsync(string numero, string modelo, string serie, int idFornecedor)
     {

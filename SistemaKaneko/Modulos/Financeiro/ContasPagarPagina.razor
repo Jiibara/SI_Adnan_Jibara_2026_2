@@ -19,15 +19,18 @@
                 Description="Controle de contas e pagamentos">
     </PageHeader>
 
-    <TabelaCadastro Itens="@Filtrados"
-                    @bind-Filtro="filtro"
+    <TabelaCadastro Itens="@lista.Itens"
+                    Filtro="@lista.Texto"
+                    FiltroChanged="PesquisarAsync"
+                    Paginado="lista.Resultado"
+                    OnPagina="IrParaPaginaAsync"
                     Placeholder="Pesquisar nota, fornecedor, parcela ou situação..."
-                    Carregando="@carregando"
+                    Carregando="@lista.Carregando"
                     TextoCarregando="Carregando contas a pagar..."
                     TituloVazio="Nenhuma conta a pagar encontrada"
                     DescricaoVazio="As contas são geradas ao confirmar uma nota de entrada ou altere sua pesquisa.">
         <Filtros>
-            <FiltroPeriodo Dias="periodo" DiasChanged="AlterarPeriodoAsync" Observacao="Pendentes aparecem sempre." />
+            <FiltroPeriodo Dias="lista.Periodo" DiasChanged="AlterarPeriodoAsync" Observacao="Pendentes aparecem sempre." />
         </Filtros>
         <Cabecalho>
             <tr>
@@ -71,7 +74,7 @@
             </tr>
         </Linha>
         <Rodape>
-            <span>Total de contas: <strong>@(todas?.Count ?? 0)</strong></span>
+            <span>Total de contas: <strong>@lista.Resultado.Total</strong></span>
             <span>Em aberto: <strong>@TotalPendente.ToString("C2", Br)</strong></span>
         </Rodape>
     </TabelaCadastro>
@@ -201,31 +204,14 @@
 @code {
     private static readonly CultureInfo Br = CultureInfo.GetCultureInfo("pt-BR");
 
-    private List<ContasPagar>? todas;
+    private readonly ListaPaginada<ContasPagar> lista = new();
     private List<FormasPagamento> formasPagamento = [];
-    private string filtro = "";
-    private bool carregando = true;
     private bool salvando;
     private ContasPagar? contaPagamento;
     private FormPagamento pagamento = new();
 
-    private List<ContasPagar> Filtrados
-    {
-        get
-        {
-            if (todas is null) return [];
-
-            var termo = filtro.Trim();
-            if (termo.Length == 0) return todas;
-
-            return todas.Where(conta =>
-                ($"{conta.NotaNumero} {conta.NotaModelo} {conta.NotaSerie} {conta.IdFornecedor} " +
-                 $"{conta.Fornecedor?.Fornecedor} {conta.NumeroParcela} {conta.TotalParcelas} {RotuloSituacao(SituacaoDe(conta))}")
-                .Contains(termo, StringComparison.OrdinalIgnoreCase)).ToList();
-        }
-    }
-
-    private decimal TotalPendente => (todas ?? []).Where(EhPendente).Sum(c => c.ValorTotal);
+    // Em aberto de tudo o que atende à pesquisa e ao período (soma feita no banco), não só desta página.
+    private decimal TotalPendente => lista.Resultado.Soma;
 
     // Calculados pelo sistema (UC102/UC103): desconto até o vencimento; depois, multa + juros ao mês
     // proporcionais aos dias de atraso. O repositório refaz a mesma conta ao gravar (Utils/EncargosPagamento).
@@ -248,31 +234,41 @@
     }
 
     // Período da lista (Utils/Periodo): o corte é feito no banco ao carregar.
-    private int? periodo = Periodo.Padrao;
 
     private async Task AlterarPeriodoAsync(int? dias)
     {
-        periodo = dias;
+        lista.AlterarPeriodo(dias);
         await CarregarAsync();
+    }
+
+    private async Task PesquisarAsync(string texto)
+    {
+        if (await lista.PesquisarAsync(texto))
+            await CarregarAsync();
+    }
+
+    private async Task IrParaPaginaAsync(int pagina)
+    {
+        lista.IrPara(pagina);
+        await CarregarAsync();
+    }
+
+    public override void Dispose()
+    {
+        lista.Dispose();
+        base.Dispose();
     }
 
     private async Task CarregarAsync()
     {
-        carregando = true;
-
         try
         {
-            todas = await ContasPagarRepo.ListarAsync(Periodo.Desde(periodo));
+            await lista.CarregarAsync(ContasPagarRepo.ListarPaginaAsync);
         }
         catch (Exception ex)
         {
             Logger.LogError(ex, "Falha ao listar contas a pagar");
-            todas ??= [];
             MostrarToast("Não foi possível carregar as contas a pagar.", false);
-        }
-        finally
-        {
-            carregando = false;
         }
     }
 

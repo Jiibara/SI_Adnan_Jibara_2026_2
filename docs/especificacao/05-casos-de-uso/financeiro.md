@@ -11,7 +11,9 @@ UC205, UC207) e são canceladas pelo cancelamento delas. Só as contas avulsas s
 
 1. O usuário abre Contas a Pagar; o sistema lista as parcelas com nota, fornecedor, parcela (n/total), valor,
    vencimento e situação (PENDENTE, PAGA ou CANCELADA). A lista abre com os vencimentos dos últimos 90 dias em
-   diante (seletor: 30 dias, 90 dias, 12 meses ou todo o período); parcelas pendentes aparecem sempre. O mesmo vale
+   diante (seletor: 30 dias, 90 dias, 12 meses ou todo o período); parcelas pendentes aparecem sempre. A lista
+   mostra 50 parcelas por página; a pesquisa (e, nas avulsas, os filtros de fornecedor, situação e vencimento)
+   procura no banco, e o "Em aberto" do rodapé soma tudo o que atende ao filtro, não só a página. O mesmo vale
    para Contas a Receber e Contas a Pagar Avulsas.
 2. Clica em "Pagar" numa parcela pendente.
 3. Confere a data do pagamento (hoje) e a forma de pagamento. O sistema calcula, com os percentuais da condição

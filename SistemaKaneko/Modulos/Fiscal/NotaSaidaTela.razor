@@ -49,15 +49,18 @@
         </Action>
     </PageHeader>
 
-    <TabelaCadastro Itens="@Filtrados"
-                    @bind-Filtro="filtro"
+    <TabelaCadastro Itens="@lista.Itens"
+                    Filtro="@lista.Texto"
+                    FiltroChanged="PesquisarAsync"
+                    Paginado="lista.Resultado"
+                    OnPagina="IrParaPaginaAsync"
                     Placeholder="Pesquisar número, série, modelo, cliente ou situação..."
-                    Carregando="@carregando"
+                    Carregando="@lista.Carregando"
                     TextoCarregando="@($"Carregando {TituloPagina.ToLowerInvariant()}...")"
                     TituloVazio="Nenhuma nota encontrada"
                     DescricaoVazio="Cadastre uma nova nota ou altere sua pesquisa.">
         <Filtros>
-            <FiltroPeriodo Dias="periodo" DiasChanged="AlterarPeriodoAsync" Observacao="Pendentes aparecem sempre." />
+            <FiltroPeriodo Dias="lista.Periodo" DiasChanged="AlterarPeriodoAsync" Observacao="Pendentes aparecem sempre." />
         </Filtros>
         <Cabecalho>
             <tr>
@@ -107,7 +110,7 @@
             </tr>
         </Linha>
         <Rodape>
-            <span>Total de notas: <strong>@(todos?.Count ?? 0)</strong></span>
+            <span>Total de notas: <strong>@lista.Resultado.Total</strong></span>
         </Rodape>
     </TabelaCadastro>
 </div>
@@ -596,18 +599,16 @@
         ("OUT", "Outros")
     ];
 
-    private List<NotasSaidas>? todos;
+    private readonly ListaPaginada<NotasSaidas> lista = new();
 
     private FormNota form = new();
     private ItemDraft draft = new();
     private EditForm? editForm;
 
-    private string filtro = "";
     private string motivoCancelamento = "";
     private string erroDataEmissao = "";
     private string erroDataSaida = "";
 
-    private bool carregando = true;
     private bool mostrandoForm;
     private bool cancelando;
     private bool consultaClientesAberta;
@@ -637,26 +638,6 @@
         : form.Novo ? $"Nova {NomeNota}"
         : $"Editar {NomeNota}";
 
-    private List<NotasSaidas> Filtrados
-    {
-        get
-        {
-            if (todos is null) return [];
-
-            var pesquisa = (filtro ?? "").Trim();
-
-            if (pesquisa.Length == 0) return todos;
-
-            return todos.Where(n =>
-            {
-                var texto = $"{n.Numero} {n.Serie} {n.Modelo} OS {n.NumeroOs} {NomeCliente(n)} " +
-                            $"{SituacaoNota.Rotulo(n.Situacao)} {n.DataEmissao.ToString("dd/MM/yyyy", Br)}";
-
-                return texto.Contains(pesquisa, StringComparison.OrdinalIgnoreCase);
-            }).ToList();
-        }
-    }
-
     private static string NomeCliente(NotasSaidas n) =>
         n.Cliente?.Cliente is { Length: > 0 } nome ? nome : $"#{n.IdCliente}";
 
@@ -685,31 +666,41 @@
     protected override async Task OnInitializedAsync() => await CarregarAsync();
 
     // Período da lista (Utils/Periodo): o corte é feito no banco ao carregar.
-    private int? periodo = Periodo.Padrao;
 
     private async Task AlterarPeriodoAsync(int? dias)
     {
-        periodo = dias;
+        lista.AlterarPeriodo(dias);
         await CarregarAsync();
+    }
+
+    private async Task PesquisarAsync(string texto)
+    {
+        if (await lista.PesquisarAsync(texto))
+            await CarregarAsync();
+    }
+
+    private async Task IrParaPaginaAsync(int pagina)
+    {
+        lista.IrPara(pagina);
+        await CarregarAsync();
+    }
+
+    public override void Dispose()
+    {
+        lista.Dispose();
+        base.Dispose();
     }
 
     private async Task CarregarAsync()
     {
-        carregando = true;
-
         try
         {
-            todos = (await NotasRepo.ListarAsync(TipoNota, Periodo.Desde(periodo)))?.ToList() ?? [];
+            await lista.CarregarAsync(c => NotasRepo.ListarPaginaAsync(TipoNota, c));
         }
         catch (Exception ex)
         {
             Logger.LogError(ex, "Falha ao listar notas ({Tipo})", TipoNota);
-            todos ??= [];
             MostrarToast($"Não foi possível carregar as {TituloPagina.ToLowerInvariant()}.", false);
-        }
-        finally
-        {
-            carregando = false;
         }
     }
 

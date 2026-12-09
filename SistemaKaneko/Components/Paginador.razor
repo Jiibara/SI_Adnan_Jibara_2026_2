@@ -1,0 +1,30 @@
+@* Navegação das listas paginadas no servidor: "51–100 de 336" e botões de página.
+   <Paginador Resultado="lista.Resultado" OnPagina="IrParaPaginaAsync" />
+   Some quando tudo cabe numa página. *@
+
+@if (Resultado.TotalPaginas > 1)
+{
+    <nav class="paginador" aria-label="Páginas">
+        <span class="paginador-faixa">@Resultado.Primeiro–@Resultado.Ultimo de @Resultado.Total</span>
+
+        <button type="button" class="btn-secondary btn-small" title="Primeira página"
+                disabled="@(Resultado.Pagina <= 1)" @onclick="() => Ir(1)">«</button>
+        <button type="button" class="btn-secondary btn-small" title="Página anterior"
+                disabled="@(Resultado.Pagina <= 1)" @onclick="() => Ir(Resultado.Pagina - 1)">‹</button>
+
+        <span class="paginador-pagina">Página @Resultado.Pagina de @Resultado.TotalPaginas</span>
+
+        <button type="button" class="btn-secondary btn-small" title="Próxima página"
+                disabled="@(Resultado.Pagina >= Resultado.TotalPaginas)" @onclick="() => Ir(Resultado.Pagina + 1)">›</button>
+        <button type="button" class="btn-secondary btn-small" title="Última página"
+                disabled="@(Resultado.Pagina >= Resultado.TotalPaginas)" @onclick="() => Ir(Resultado.TotalPaginas)">»</button>
+    </nav>
+}
+
+@code {
+    [Parameter, EditorRequired] public IResultadoPaginado Resultado { get; set; } = default!;
+    [Parameter] public EventCallback<int> OnPagina { get; set; }
+
+    private Task Ir(int pagina) =>
+        pagina == Resultado.Pagina ? Task.CompletedTask : OnPagina.InvokeAsync(pagina);
+}

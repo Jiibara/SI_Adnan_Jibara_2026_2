@@ -1,6 +1,7 @@
 # 0006 — Listas que crescem sempre abrem por período, sem paginação
 
-**Situação:** aceita (2026-12-08). Rever quando o volume pedir paginação.
+**Situação:** aceita (2026-12-08). A pesquisa na tela foi substituída pela paginação no banco em
+[0009](0009-paginacao-no-servidor.md); o período continua valendo.
 
 ## Contexto
 

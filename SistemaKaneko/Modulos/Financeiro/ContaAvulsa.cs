@@ -117,7 +117,7 @@ public sealed class ParcelaAvulsa
     public int? IdFormaPagamento { get; set; }
 }
 
-// Filtros da lista de contas avulsas (além do período, que é cortado no banco).
+// Filtros da lista de contas avulsas (o repositório aplica no banco: ContaPagarAvulsaRepository.ListarPaginaAsync).
 public sealed class FiltroContaAvulsa
 {
     public string Texto { get; set; } = "";
@@ -137,19 +137,5 @@ public sealed class FiltroContaAvulsa
         Situacao = "";
         VencimentoInicial = null;
         VencimentoFinal = null;
-    }
-
-    public bool Aceita(ContasPagarAvulsa conta, string situacao)
-    {
-        var termo = Texto.Trim();
-        var texto = $"{conta.NotaNumero} {conta.NotaModelo} {conta.NotaSerie} {conta.IdFornecedor} {conta.Fornecedor?.Fornecedor} {conta.NumeroParcela} {conta.TotalParcelas} {situacao}";
-
-        if (termo.Length > 0 && !texto.Contains(termo, StringComparison.OrdinalIgnoreCase)) return false;
-        if (Fornecedor.Length > 0 && conta.IdFornecedor.ToString() != Fornecedor) return false;
-        if (Situacao.Length > 0 && situacao != Situacao) return false;
-        if (VencimentoInicial.HasValue && conta.DataVencimento.Date < VencimentoInicial.Value.Date) return false;
-        if (VencimentoFinal.HasValue && conta.DataVencimento.Date > VencimentoFinal.Value.Date) return false;
-
-        return true;
     }
 }

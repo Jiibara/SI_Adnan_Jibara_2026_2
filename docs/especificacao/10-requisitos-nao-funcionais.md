@@ -29,7 +29,7 @@
 
 | RNF | Requisito | Como é atendido |
 |---|---|---|
-| RNF20 | Listas abrem em menos de 2 s com o volume de uma loja (milhares de registros). | Consultas diretas com JOIN; filtro da lista feito na memória da página. |
+| RNF20 | Listas abrem em menos de 2 s com o volume de uma loja (milhares de registros). | Consultas diretas com JOIN; cadastros filtrados na memória da página; notas, contas e OS paginadas no banco (50 por página, pesquisa e total no SQL). |
 | RNF21 | Campos de referência não carregam listas inteiras. | `CampoReferencia` busca só o registro escolhido. |
 | RNF22 | O painel não atrasa a tela inicial. | Os blocos são consultados em paralelo, cada um com sua conexão. |
 
