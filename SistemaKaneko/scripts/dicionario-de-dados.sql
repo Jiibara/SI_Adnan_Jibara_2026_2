@@ -67,7 +67,7 @@ descricao_coluna (tabela, coluna, descricao) AS (
     ('parcelas', 'percentual', 'Percentual do total da nota nesta parcela (a soma das parcelas é 100%).'),
     ('parcelas', 'dias', 'Dias após a emissão da nota para o vencimento.'),
     ('condicoes_pagamentos', 'numero_parcela', 'Quantidade de parcelas.'),
-    ('condicoes_pagamentos', 'percentual_juro', 'Juros ao mês (%) em caso de atraso, proporcionais aos dias (calculados automaticamente na conta avulsa).'),
+    ('condicoes_pagamentos', 'percentual_juro', 'Juros ao mês (%) em caso de atraso, proporcionais aos dias (calculados automaticamente ao pagar ou receber a parcela).'),
     ('condicoes_pagamentos', 'percentual_multa', 'Multa (%) em caso de atraso.'),
     ('condicoes_pagamentos', 'percentual_desconto', 'Desconto (%) para pagamento até o vencimento.'),
     ('funcoes_funcionarios', 'funcao_funcionario', 'Nome.'),

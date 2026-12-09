@@ -1,6 +1,6 @@
 # 07 — Dicionário de Dados
 
-> Gerado por `scripts/dicionario-de-dados.sql` a partir do banco `kerp` em 25/11/2026. Não edite à mão: ajuste as descrições no script e gere de novo.
+> Gerado por `scripts/dicionario-de-dados.sql` a partir do banco `kerp_teste` em 09/12/2026. Não edite à mão: ajuste as descrições no script e gere de novo.
 
 Convenções: todas as tabelas têm as colunas de auditoria `data_criacao`, `data_ultima_alteracao` e `id_usuario_ultima_alteracao`, preenchidas pelo trigger `trg_set_data_alteracao`. "Nulo = sim" indica coluna opcional. PK = chave primária; FK = chave estrangeira.
 
@@ -33,7 +33,7 @@ Estados (UF) de cada país.
 | `id_estado` | integer | não | sequência | PK | Identificador. |
 | `estado` | character varying(20) | não |  |  | Nome. |
 | `uf` | character(2) | sim |  |  | Sigla do estado. |
-| `id_pais` | integer | sim |  | FK → `paises` | Referência a paises. |
+| `id_pais` | integer | não |  | FK → `paises` | Referência a paises. |
 | `ativo` | boolean | sim |  |  | Registro ativo (inativos não aparecem nas pesquisas de seleção). |
 | `data_criacao` | timestamp without time zone | não | CURRENT_TIMESTAMP |  | Data e hora da inclusão (trigger de auditoria). |
 | `data_ultima_alteracao` | timestamp without time zone | não | CURRENT_TIMESTAMP |  | Data e hora da última alteração (trigger de auditoria). |
@@ -50,7 +50,7 @@ Cidades de cada estado.
 | `id_cidade` | integer | não | sequência | PK | Identificador. |
 | `cidade` | character varying(40) | não |  |  | Nome. |
 | `ddd` | character varying(3) | sim |  |  | DDD. |
-| `id_estado` | integer | sim |  | FK → `estados` | Referência a estados. |
+| `id_estado` | integer | não |  | FK → `estados` | Referência a estados. |
 | `ativo` | boolean | sim |  |  | Registro ativo (inativos não aparecem nas pesquisas de seleção). |
 | `data_criacao` | timestamp without time zone | não | CURRENT_TIMESTAMP |  | Data e hora da inclusão (trigger de auditoria). |
 | `data_ultima_alteracao` | timestamp without time zone | não | CURRENT_TIMESTAMP |  | Data e hora da última alteração (trigger de auditoria). |
@@ -75,9 +75,9 @@ Clientes (pessoa física ou jurídica) atendidos pela assistência.
 | `complemento` | character varying(25) | sim |  |  | Endereço: complemento. |
 | `bairro` | character varying(25) | sim |  |  | Endereço: bairro. |
 | `cep` | character varying(8) | sim |  |  | CEP, só dígitos. |
-| `id_cidade` | integer | sim |  | FK → `cidades` | Referência a cidades. |
+| `id_cidade` | integer | não |  | FK → `cidades` | Referência a cidades. |
 | `fone` | character varying(15) | sim |  |  | Telefone, só dígitos. |
-| `email` | character varying(30) | sim |  |  | E-mail. |
+| `email` | character varying(50) | sim |  |  | E-mail. |
 | `rg_inscest` | character varying(13) | sim |  |  | RG ou inscrição estadual. |
 | `cpf_cnpj` | character varying(14) | sim |  |  | CPF ou CNPJ, só dígitos. |
 | `data_nascimento` | date | sim |  |  | Data de nascimento. |
@@ -106,9 +106,9 @@ Fornecedores de produtos e serviços.
 | `complemento` | character varying(25) | sim |  |  | Endereço: complemento. |
 | `bairro` | character varying(25) | sim |  |  | Endereço: bairro. |
 | `cep` | character varying(8) | sim |  |  | CEP, só dígitos. |
-| `id_cidade` | integer | sim |  | FK → `cidades` | Referência a cidades. |
+| `id_cidade` | integer | não |  | FK → `cidades` | Referência a cidades. |
 | `fone` | character varying(15) | sim |  |  | Telefone, só dígitos. |
-| `email` | character varying(30) | sim |  |  | E-mail. |
+| `email` | character varying(50) | sim |  |  | E-mail. |
 | `site` | character varying(50) | sim |  |  | Site. |
 | `rg_inscest` | character varying(14) | sim |  |  | RG ou inscrição estadual. |
 | `cpf_cnpj` | character varying(14) | sim |  |  | CPF ou CNPJ, só dígitos. |
@@ -135,9 +135,9 @@ Transportadoras usadas nas notas fiscais.
 | `complemento` | character varying(25) | sim |  |  | Endereço: complemento. |
 | `bairro` | character varying(25) | sim |  |  | Endereço: bairro. |
 | `cep` | character varying(8) | sim |  |  | CEP, só dígitos. |
-| `id_cidade` | integer | sim |  | FK → `cidades` | Referência a cidades. |
+| `id_cidade` | integer | não |  | FK → `cidades` | Referência a cidades. |
 | `fone` | character varying(15) | sim |  |  | Telefone, só dígitos. |
-| `email` | character varying(30) | sim |  |  | E-mail. |
+| `email` | character varying(50) | sim |  |  | E-mail. |
 | `site` | character varying(50) | sim |  |  | Site. |
 | `rg_inscest` | character varying(14) | sim |  |  | RG ou inscrição estadual. |
 | `cpf_cnpj` | character varying(14) | sim |  |  | CPF ou CNPJ, só dígitos. |
@@ -158,10 +158,10 @@ Veículos das transportadoras.
 |---|---|---|---|---|---|
 | `id_veiculo` | integer | não | sequência | PK | Identificador. |
 | `modelo` | character varying(20) | sim |  |  | Modelo do veículo. |
-| `id_marca` | integer | sim |  | FK → `marcas` | Referência a marcas. |
+| `id_marca` | integer | não |  | FK → `marcas` | Referência a marcas. |
 | `placa_veiculo` | character varying(11) | sim |  |  | Placa do veículo. |
 | `placa_mercosul` | character varying(7) | sim |  |  | Placa no padrão Mercosul. |
-| `id_estado` | integer | sim |  | FK → `estados` | Referência a estados. |
+| `id_estado` | integer | não |  | FK → `estados` | Referência a estados. |
 | `antt` | character varying(8) | sim |  |  | Registro na ANTT. |
 | `id_transportador` | integer | sim |  | FK → `transportadores` | Referência a transportadores. |
 | `ativo` | boolean | sim |  |  | Registro ativo (inativos não aparecem nas pesquisas de seleção). |
@@ -203,7 +203,7 @@ Funcionários da loja (atendentes, técnicos...).
 | `complemento` | character varying(25) | sim |  |  | Endereço: complemento. |
 | `bairro` | character varying(25) | sim |  |  | Endereço: bairro. |
 | `cep` | character varying(8) | sim |  |  | CEP, só dígitos. |
-| `id_cidade` | integer | sim |  | FK → `cidades` | Referência a cidades. |
+| `id_cidade` | integer | não |  | FK → `cidades` | Referência a cidades. |
 | `fone` | character varying(15) | sim |  |  | Telefone, só dígitos. |
 | `email` | character varying(30) | sim |  |  | E-mail. |
 | `rg_inscest` | character varying(13) | sim |  |  | RG ou inscrição estadual. |
@@ -216,7 +216,7 @@ Funcionários da loja (atendentes, técnicos...).
 | `data_admissao` | date | não |  |  | Data de admissão. |
 | `data_demissao` | date | sim |  |  | Data de demissão. |
 | `salario` | numeric(10,2) | não |  |  | Salário. |
-| `id_funcao_funcionario` | integer | sim |  | FK → `funcoes_funcionarios` | Referência a funcoes funcionarios. |
+| `id_funcao_funcionario` | integer | não |  | FK → `funcoes_funcionarios` | Referência a funcoes funcionarios. |
 | `ativo` | boolean | sim |  |  | Registro ativo (inativos não aparecem nas pesquisas de seleção). |
 | `data_criacao` | timestamp without time zone | não | CURRENT_TIMESTAMP |  | Data e hora da inclusão (trigger de auditoria). |
 | `data_ultima_alteracao` | timestamp without time zone | não | CURRENT_TIMESTAMP |  | Data e hora da última alteração (trigger de auditoria). |
@@ -280,8 +280,8 @@ Produtos (peças e acessórios) com saldo em estoque e custo médio.
 |---|---|---|---|---|---|
 | `id_produto` | integer | não | sequência | PK | Identificador. |
 | `produto` | character varying(20) | não |  |  | Nome. |
-| `id_marca` | integer | sim |  | FK → `marcas` | Referência a marcas. |
-| `id_categoria_produto` | integer | sim |  | FK → `categorias_produtos` | Referência a categorias produtos. |
+| `id_marca` | integer | não |  | FK → `marcas` | Referência a marcas. |
+| `id_categoria_produto` | integer | não |  | FK → `categorias_produtos` | Referência a categorias produtos. |
 | `preco_compra` | numeric(10,2) | sim |  |  | Preço de compra de referência. |
 | `preco_venda` | numeric(10,2) | sim |  |  | Preço de venda sugerido. |
 | `saldo` | numeric(12,3) | não | 0 |  | Quantidade em estoque. Só é alterada pela confirmação/cancelamento de notas. |
@@ -317,7 +317,7 @@ Serviços prestados, com valor padrão.
 |---|---|---|---|---|---|
 | `id_servico` | integer | não | sequência | PK | Identificador. |
 | `servico` | character varying(20) | não |  |  | Nome. |
-| `id_categoria_servico` | integer | sim |  | FK → `categorias_servicos` | Referência a categorias servicos. |
+| `id_categoria_servico` | integer | não |  | FK → `categorias_servicos` | Referência a categorias servicos. |
 | `ativo` | boolean | sim |  |  | Registro ativo (inativos não aparecem nas pesquisas de seleção). |
 | `data_criacao` | timestamp without time zone | não | CURRENT_TIMESTAMP |  | Data e hora da inclusão (trigger de auditoria). |
 | `data_ultima_alteracao` | timestamp without time zone | não | CURRENT_TIMESTAMP |  | Data e hora da última alteração (trigger de auditoria). |
@@ -367,7 +367,7 @@ Condições de pagamento (à vista, 30/60/90...), com juros, multa e desconto.
 | `id_condicao_pagamento` | integer | não | sequência | PK | Identificador. |
 | `condicao_pagamento` | character varying(35) | não |  |  | Nome. |
 | `numero_parcela` | integer | sim |  |  | Quantidade de parcelas. |
-| `percentual_juro` | numeric(10,2) | sim | 0.00 |  | Juros ao mês (%) em caso de atraso, proporcionais aos dias (calculados automaticamente na conta avulsa). |
+| `percentual_juro` | numeric(10,2) | sim | 0.00 |  | Juros ao mês (%) em caso de atraso, proporcionais aos dias (calculados automaticamente ao pagar ou receber a parcela). |
 | `percentual_multa` | numeric(10,2) | sim | 0.00 |  | Multa (%) em caso de atraso. |
 | `percentual_desconto` | numeric(10,2) | sim | 0.00 |  | Desconto (%) para pagamento até o vencimento. |
 | `ativo` | boolean | sim |  |  | Registro ativo (inativos não aparecem nas pesquisas de seleção). |
@@ -387,7 +387,7 @@ Parcelas de cada condição de pagamento: percentual, dias e forma.
 | `numero_parcela` | integer | não |  | PK | Número da parcela. |
 | `percentual` | numeric(5,2) | não |  |  | Percentual do total da nota nesta parcela (a soma das parcelas é 100%). |
 | `dias` | integer | não | 0 |  | Dias após a emissão da nota para o vencimento. |
-| `id_forma_pagamento` | integer | sim |  | FK → `formas_pagamentos` | Referência a formas pagamentos. |
+| `id_forma_pagamento` | integer | não |  | FK → `formas_pagamentos` | Referência a formas pagamentos. |
 | `data_criacao` | timestamp without time zone | não | CURRENT_TIMESTAMP |  | Data e hora da inclusão (trigger de auditoria). |
 | `data_ultima_alteracao` | timestamp without time zone | não | CURRENT_TIMESTAMP |  | Data e hora da última alteração (trigger de auditoria). |
 | `id_usuario_ultima_alteracao` | integer | sim |  |  | Usuário da última alteração (preenchido pelo trigger de auditoria). |
@@ -432,7 +432,7 @@ Defeitos relatados pelo cliente, por tipo.
 |---|---|---|---|---|---|
 | `id_defeito` | integer | não | sequência | PK | Identificador. |
 | `defeito` | character varying(50) | não |  |  | Nome. |
-| `id_tipo_defeito` | integer | sim |  | FK → `tipos_defeitos` | Referência a tipos defeitos. |
+| `id_tipo_defeito` | integer | não |  | FK → `tipos_defeitos` | Referência a tipos defeitos. |
 | `ativo` | boolean | sim |  |  | Registro ativo (inativos não aparecem nas pesquisas de seleção). |
 | `data_criacao` | timestamp without time zone | não | CURRENT_TIMESTAMP |  | Data e hora da inclusão (trigger de auditoria). |
 | `data_ultima_alteracao` | timestamp without time zone | não | CURRENT_TIMESTAMP |  | Data e hora da última alteração (trigger de auditoria). |
@@ -484,15 +484,15 @@ Ordem de serviço: abertura (atendimento) e parte técnica.
 | `tem_lacres` | boolean | não | false |  | Aparelho com lacres intactos. |
 | `equipamento_liga` | boolean | não | false |  | Aparelho liga na entrada. |
 | `senha` | character varying(30) | sim |  |  | Senha do equipamento informada pelo cliente. |
-| `id_cliente` | integer | sim |  | FK → `clientes` | Referência a clientes. |
-| `id_aparelho` | integer | sim |  | FK → `aparelhos` | Referência a aparelhos. |
-| `id_situacao_os` | integer | sim |  | FK → `situacoes_os` | Referência a situacoes os. |
+| `id_cliente` | integer | não |  | FK → `clientes` | Referência a clientes. |
+| `id_aparelho` | integer | não |  | FK → `aparelhos` | Referência a aparelhos. |
+| `id_situacao_os` | integer | não |  | FK → `situacoes_os` | Referência a situacoes os. |
 | `data_ultima_alteracao` | timestamp without time zone | sim |  |  | Data e hora da última alteração (trigger de auditoria). |
 | `tipo_os` | character varying(10) | sim |  |  | Tipo de atendimento (ex.: NA LOJA). |
 | `ativo` | boolean | sim |  |  | Registro ativo (inativos não aparecem nas pesquisas de seleção). |
 | `data_criacao` | timestamp without time zone | não | CURRENT_TIMESTAMP |  | Data e hora da inclusão (trigger de auditoria). |
 | `id_usuario_ultima_alteracao` | integer | sim |  |  | Usuário da última alteração (preenchido pelo trigger de auditoria). |
-| `id_funcionario` | integer | sim |  | FK → `funcionarios` | Atendente que abriu a OS. |
+| `id_funcionario` | integer | não |  | FK → `funcionarios` | Atendente que abriu a OS. |
 | `nota_original` | character varying(20) | sim |  |  | Nota de compra original (garantia). |
 | `valor` | numeric(10,2) | não | 0 |  | Valor total dos serviços da OS. |
 
@@ -948,13 +948,13 @@ Contas a pagar sem nota de entrada (despesas avulsas).
 | `data_emissao` | date | não |  |  | Data de emissão. |
 | `data_vencimento` | date | não |  |  | Data de vencimento. |
 | `data_pagamento` | date | sim |  |  | Data em que foi paga. |
-| `id_forma_pagamento` | integer | sim |  | FK → `formas_pagamentos` | Referência a formas pagamentos. |
+| `id_forma_pagamento` | integer | não |  | FK → `formas_pagamentos` | Referência a formas pagamentos. |
 | `situacao` | character varying(20) | não | 'PENDENTE'::character varying |  | PENDENTE, PAGA ou CANCELADA (VENCIDA é exibida pela tela quando passa do vencimento). |
 | `observacoes` | text | sim |  |  | Observações. |
 | `data_criacao` | timestamp without time zone | não | CURRENT_TIMESTAMP |  | Data e hora da inclusão (trigger de auditoria). |
 | `data_ultima_alteracao` | timestamp without time zone | não | CURRENT_TIMESTAMP |  | Data e hora da última alteração (trigger de auditoria). |
 | `id_usuario_ultima_alteracao` | integer | sim |  |  | Usuário da última alteração (preenchido pelo trigger de auditoria). |
-| `id_condicao_pagamento` | integer | sim |  | FK → `condicoes_pagamentos` | Referência a condicoes pagamentos. |
+| `id_condicao_pagamento` | integer | não |  | FK → `condicoes_pagamentos` | Referência a condicoes pagamentos. |
 
 ### `contas_receber`
 
@@ -1053,4 +1053,129 @@ Histórico (somente inclusão) das alterações de usuários e permissões.
 | `data_criacao` | timestamp without time zone | não | CURRENT_TIMESTAMP |  | Data e hora da inclusão (trigger de auditoria). |
 | `data_ultima_alteracao` | timestamp without time zone | não | CURRENT_TIMESTAMP |  | Data e hora da última alteração (trigger de auditoria). |
 | `id_usuario_ultima_alteracao` | integer | sim |  |  | Usuário da última alteração (preenchido pelo trigger de auditoria). |
+
+## Outros
+
+### `clientes_emails`
+
+| Coluna | Tipo | Nulo | Padrão | Chave | Descrição |
+|---|---|---|---|---|---|
+| `id_cliente` | integer | não |  | PK FK → `clientes` | Referência a clientes. |
+| `sequencia` | smallint | não |  | PK |  |
+| `email` | character varying(50) | não |  |  | E-mail. |
+| `tipo` | character varying(20) | não | 'COMERCIAL'::character varying |  |  |
+| `contato` | character varying(30) | sim |  |  |  |
+| `principal` | boolean | não | false |  |  |
+| `data_criacao` | timestamp without time zone | não | CURRENT_TIMESTAMP |  | Data e hora da inclusão (trigger de auditoria). |
+| `data_ultima_alteracao` | timestamp without time zone | não | CURRENT_TIMESTAMP |  | Data e hora da última alteração (trigger de auditoria). |
+| `id_usuario_ultima_alteracao` | integer | sim |  |  | Usuário da última alteração (preenchido pelo trigger de auditoria). |
+
+Índices únicos: `ux_clientes_emails_email`, `ux_clientes_emails_principal`.
+
+### `clientes_telefones`
+
+| Coluna | Tipo | Nulo | Padrão | Chave | Descrição |
+|---|---|---|---|---|---|
+| `id_cliente` | integer | não |  | PK FK → `clientes` | Referência a clientes. |
+| `sequencia` | smallint | não |  | PK |  |
+| `fone` | character varying(15) | não |  |  | Telefone, só dígitos. |
+| `tipo` | character varying(20) | não | 'COMERCIAL'::character varying |  |  |
+| `contato` | character varying(30) | sim |  |  |  |
+| `principal` | boolean | não | false |  |  |
+| `data_criacao` | timestamp without time zone | não | CURRENT_TIMESTAMP |  | Data e hora da inclusão (trigger de auditoria). |
+| `data_ultima_alteracao` | timestamp without time zone | não | CURRENT_TIMESTAMP |  | Data e hora da última alteração (trigger de auditoria). |
+| `id_usuario_ultima_alteracao` | integer | sim |  |  | Usuário da última alteração (preenchido pelo trigger de auditoria). |
+
+Índices únicos: `ux_clientes_telefones_fone`, `ux_clientes_telefones_principal`.
+
+### `defeitos_procedimentos`
+
+| Coluna | Tipo | Nulo | Padrão | Chave | Descrição |
+|---|---|---|---|---|---|
+| `id_defeito` | integer | não |  | PK FK → `defeitos` | Referência a defeitos. |
+| `id_procedimento` | integer | não |  | PK FK → `procedimentos` | Referência a procedimentos. |
+| `data_criacao` | timestamp without time zone | não | CURRENT_TIMESTAMP |  | Data e hora da inclusão (trigger de auditoria). |
+| `data_ultima_alteracao` | timestamp without time zone | não | CURRENT_TIMESTAMP |  | Data e hora da última alteração (trigger de auditoria). |
+| `id_usuario_ultima_alteracao` | integer | sim |  |  | Usuário da última alteração (preenchido pelo trigger de auditoria). |
+
+### `fornecedores_emails`
+
+| Coluna | Tipo | Nulo | Padrão | Chave | Descrição |
+|---|---|---|---|---|---|
+| `id_fornecedor` | integer | não |  | PK FK → `fornecedores` | Fornecedor. |
+| `sequencia` | smallint | não |  | PK |  |
+| `email` | character varying(50) | não |  |  | E-mail. |
+| `tipo` | character varying(20) | não | 'COMERCIAL'::character varying |  |  |
+| `contato` | character varying(30) | sim |  |  |  |
+| `principal` | boolean | não | false |  |  |
+| `data_criacao` | timestamp without time zone | não | CURRENT_TIMESTAMP |  | Data e hora da inclusão (trigger de auditoria). |
+| `data_ultima_alteracao` | timestamp without time zone | não | CURRENT_TIMESTAMP |  | Data e hora da última alteração (trigger de auditoria). |
+| `id_usuario_ultima_alteracao` | integer | sim |  |  | Usuário da última alteração (preenchido pelo trigger de auditoria). |
+
+Índices únicos: `ux_fornecedores_emails_email`, `ux_fornecedores_emails_principal`.
+
+### `fornecedores_telefones`
+
+| Coluna | Tipo | Nulo | Padrão | Chave | Descrição |
+|---|---|---|---|---|---|
+| `id_fornecedor` | integer | não |  | PK FK → `fornecedores` | Fornecedor. |
+| `sequencia` | smallint | não |  | PK |  |
+| `fone` | character varying(15) | não |  |  | Telefone, só dígitos. |
+| `tipo` | character varying(20) | não | 'COMERCIAL'::character varying |  |  |
+| `contato` | character varying(30) | sim |  |  |  |
+| `principal` | boolean | não | false |  |  |
+| `data_criacao` | timestamp without time zone | não | CURRENT_TIMESTAMP |  | Data e hora da inclusão (trigger de auditoria). |
+| `data_ultima_alteracao` | timestamp without time zone | não | CURRENT_TIMESTAMP |  | Data e hora da última alteração (trigger de auditoria). |
+| `id_usuario_ultima_alteracao` | integer | sim |  |  | Usuário da última alteração (preenchido pelo trigger de auditoria). |
+
+Índices únicos: `ux_fornecedores_telefones_fone`, `ux_fornecedores_telefones_principal`.
+
+### `recuperacao_senha`
+
+| Coluna | Tipo | Nulo | Padrão | Chave | Descrição |
+|---|---|---|---|---|---|
+| `id_recuperacao` | integer | não |  | PK | Identificador. |
+| `id_usuario` | integer | não |  | FK → `usuarios` | Referência a usuarios. |
+| `token_hash` | character(64) | não |  |  |  |
+| `expira_em` | timestamp without time zone | não |  |  |  |
+| `usado_em` | timestamp without time zone | sim |  |  |  |
+| `invalidado_em` | timestamp without time zone | sim |  |  |  |
+| `ip_solicitante` | character varying(45) | sim |  |  |  |
+| `data_criacao` | timestamp without time zone | não | CURRENT_TIMESTAMP |  | Data e hora da inclusão (trigger de auditoria). |
+| `data_ultima_alteracao` | timestamp without time zone | não | CURRENT_TIMESTAMP |  | Data e hora da última alteração (trigger de auditoria). |
+| `id_usuario_ultima_alteracao` | integer | sim |  |  | Usuário da última alteração (preenchido pelo trigger de auditoria). |
+
+Índices únicos: `uq_recuperacao_senha_token`.
+
+### `transportadores_emails`
+
+| Coluna | Tipo | Nulo | Padrão | Chave | Descrição |
+|---|---|---|---|---|---|
+| `id_transportador` | integer | não |  | PK FK → `transportadores` | Referência a transportadores. |
+| `sequencia` | smallint | não |  | PK |  |
+| `email` | character varying(50) | não |  |  | E-mail. |
+| `tipo` | character varying(20) | não | 'COMERCIAL'::character varying |  |  |
+| `contato` | character varying(30) | sim |  |  |  |
+| `principal` | boolean | não | false |  |  |
+| `data_criacao` | timestamp without time zone | não | CURRENT_TIMESTAMP |  | Data e hora da inclusão (trigger de auditoria). |
+| `data_ultima_alteracao` | timestamp without time zone | não | CURRENT_TIMESTAMP |  | Data e hora da última alteração (trigger de auditoria). |
+| `id_usuario_ultima_alteracao` | integer | sim |  |  | Usuário da última alteração (preenchido pelo trigger de auditoria). |
+
+Índices únicos: `ux_transportadores_emails_email`, `ux_transportadores_emails_principal`.
+
+### `transportadores_telefones`
+
+| Coluna | Tipo | Nulo | Padrão | Chave | Descrição |
+|---|---|---|---|---|---|
+| `id_transportador` | integer | não |  | PK FK → `transportadores` | Referência a transportadores. |
+| `sequencia` | smallint | não |  | PK |  |
+| `fone` | character varying(15) | não |  |  | Telefone, só dígitos. |
+| `tipo` | character varying(20) | não | 'COMERCIAL'::character varying |  |  |
+| `contato` | character varying(30) | sim |  |  |  |
+| `principal` | boolean | não | false |  |  |
+| `data_criacao` | timestamp without time zone | não | CURRENT_TIMESTAMP |  | Data e hora da inclusão (trigger de auditoria). |
+| `data_ultima_alteracao` | timestamp without time zone | não | CURRENT_TIMESTAMP |  | Data e hora da última alteração (trigger de auditoria). |
+| `id_usuario_ultima_alteracao` | integer | sim |  |  | Usuário da última alteração (preenchido pelo trigger de auditoria). |
+
+Índices únicos: `ux_transportadores_telefones_fone`, `ux_transportadores_telefones_principal`.
 
