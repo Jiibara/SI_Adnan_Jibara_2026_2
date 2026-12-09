@@ -5,7 +5,6 @@
 @using SistemaKaneko.Models
 @using SistemaKaneko.Data
 @inject ClientesRepository ClientesRepo
-@inject CidadesRepository CidadesRepo
 @inject ILogger<ClienteLookup> Logger
 
 <LookupModal Titulo="Consulta de Clientes"
@@ -74,7 +73,6 @@
     [Parameter] public string Subtitulo { get; set; } = "Selecione o cliente";
 
     private List<Clientes> clientes = [];
-    private List<Cidades> cidades = [];
 
     private string pesquisa = "";
 
@@ -99,7 +97,7 @@
     }
 
     private string NomeCidade(Clientes e) =>
-        e.Cidade?.Cidade ?? cidades.FirstOrDefault(c => c.IdCidade == e.IdCidade)?.Cidade ?? "—";
+        e.Cidade?.Cidade ?? "—";
 
     protected override async Task OnInitializedAsync() => await CarregarAsync();
 
@@ -110,15 +108,11 @@
         {
             var resultadoClientes = await ClientesRepo.ListarAsync();
             clientes = resultadoClientes?.ToList() ?? [];
-
-            var resultadoCidades = await CidadesRepo.ListarAsync();
-            cidades = resultadoCidades?.ToList() ?? [];
         }
         catch (Exception ex)
         {
             Logger.LogError(ex, "Falha ao listar clientes");
             clientes = [];
-            cidades = [];
             MostrarToast("Não foi possível carregar os clientes.", false);
         }
         finally

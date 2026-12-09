@@ -4,7 +4,6 @@
 @using SistemaKaneko.Models
 @using SistemaKaneko.Data
 @inject FornecedoresRepository FornecedoresRepo
-@inject CidadesRepository CidadesRepo
 @inject ILogger<FornecedorLookup> Logger
 
 <LookupModal Titulo="Consulta de Fornecedores"
@@ -75,7 +74,6 @@
     [Parameter] public string Subtitulo { get; set; } = "Selecione o fornecedor";
 
     private List<Fornecedores> fornecedores = [];
-    private List<Cidades> cidades = [];
 
     private string pesquisa = "";
 
@@ -100,7 +98,7 @@
     }
 
     private string NomeCidade(Fornecedores e) =>
-        e.Cidade?.Cidade ?? cidades.FirstOrDefault(c => c.IdCidade == e.IdCidade)?.Cidade ?? "—";
+        e.Cidade?.Cidade ?? "—";
 
     protected override async Task OnInitializedAsync() => await CarregarAsync();
 
@@ -111,15 +109,11 @@
         {
             var resultFornecedores = await FornecedoresRepo.ListarAsync();
             fornecedores = resultFornecedores?.ToList() ?? [];
-
-            var resultCidades = await CidadesRepo.ListarAsync();
-            cidades = resultCidades?.ToList() ?? [];
         }
         catch (Exception ex)
         {
             Logger.LogError(ex, "Falha ao listar fornecedores");
             fornecedores = [];
-            cidades = [];
             MostrarToast("Não foi possível carregar os fornecedores.", false);
         }
         finally

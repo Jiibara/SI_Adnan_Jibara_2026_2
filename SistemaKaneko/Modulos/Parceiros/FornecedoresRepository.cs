@@ -25,7 +25,7 @@ public class FornecedoresRepository(NpgsqlDataSource db, Banco banco)
 
         await rd.CloseAsync();
 
-        var cidades = await ListarCidadesAsync(lista.Select(f => f.IdCidade).OfType<int>());
+        var cidades = await CidadesRepository.ListarPorIdsAsync(db, lista.Select(f => f.IdCidade).OfType<int>());
         var condicoes = await ListarCondicoesAsync(lista.Select(f => f.IdCondicaoPagamento).OfType<int>());
 
         foreach (var f in lista)
@@ -157,40 +157,7 @@ public class FornecedoresRepository(NpgsqlDataSource db, Banco banco)
     }
 
     private async Task<Cidades?> ObterCidadeAsync(int id) =>
-        (await ListarCidadesAsync([id])).GetValueOrDefault(id);
-
-    // Uma consulta só para todos os ids (a listagem não faz uma consulta por linha).
-    private async Task<Dictionary<int, Cidades>> ListarCidadesAsync(IEnumerable<int> ids)
-    {
-        var mapa = new Dictionary<int, Cidades>();
-        var lista = ids.Distinct().ToArray();
-        if (lista.Length == 0) return mapa;
-
-        await using var cmd = db.CreateCommand("""
-            SELECT *
-            FROM cidades
-            WHERE id_cidade = ANY(@ids)
-            """);
-        cmd.Parameters.AddWithValue("@ids", lista);
-
-        await using var rd = await cmd.ExecuteReaderAsync();
-        while (await rd.ReadAsync())
-        {
-            var item = new Cidades
-            {
-                IdCidade = rd.GetInt32(rd.GetOrdinal("id_cidade")),
-                Cidade = rd.GetString(rd.GetOrdinal("cidade")),
-                IdEstado = rd.IsDBNull(rd.GetOrdinal("id_estado")) ? 0 : rd.GetInt32(rd.GetOrdinal("id_estado")),
-                Ativo = rd.IsDBNull(rd.GetOrdinal("ativo")) ? false : rd.GetBoolean(rd.GetOrdinal("ativo")),
-                DataCriacao = rd.GetDateTime(rd.GetOrdinal("data_criacao")),
-                DataUltimaAlteracao = rd.GetDateTime(rd.GetOrdinal("data_ultima_alteracao")),
-                IdUsuarioUltimaAlteracao = rd.IsDBNull(rd.GetOrdinal("id_usuario_ultima_alteracao")) ? null : rd.GetInt32(rd.GetOrdinal("id_usuario_ultima_alteracao"))
-            };
-            mapa[item.IdCidade] = item;
-        }
-
-        return mapa;
-    }
+        (await CidadesRepository.ListarPorIdsAsync(db, [id])).GetValueOrDefault(id);
 
     private async Task<CondicaoPagamentos?> ObterCondicaoAsync(int id) =>
         (await ListarCondicoesAsync([id])).GetValueOrDefault(id);

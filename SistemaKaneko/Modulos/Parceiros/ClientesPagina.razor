@@ -14,7 +14,6 @@
 @inject ClientesRepository ClientesRepo
 @inject ContatosRepository ContatosRepo
 @inject CidadesRepository CidadesRepo
-@inject EstadosRepository EstadosRepo
 @inject ILogger<ClientesPagina> Logger
 
 @* Aberta pelo "+ Novo" de uma consulta (Embutido): só o formulário, sem a listagem. *@
@@ -219,8 +218,6 @@
 
 @code {
     private List<Clientes>? todos;
-    private List<Cidades> cidades = [];
-    private List<Estados> estados = [];
 
     private FormCliente form = new();
     private EditForm? editForm;
@@ -260,11 +257,10 @@
         }
     }
 
-    private Estados? EstadoDe(Cidades? c) =>
-        c is null ? null : (c.Estado ?? estados.FirstOrDefault(e => e.IdEstado == c.IdEstado));
+    // A lista já vem com a cidade e o estado de cada linha (CidadesRepository.ListarPorIdsAsync).
+    private static Estados? EstadoDe(Cidades? c) => c?.Estado;
 
-    private Cidades? CidadeDe(Clientes? f) =>
-        f is null ? null : (f.Cidade ?? (f.IdCidade is int id ? cidades.FirstOrDefault(c => c.IdCidade == id) : null));
+    private static Cidades? CidadeDe(Clientes? f) => f?.Cidade;
 
     private string TextoCidade(Clientes? f)
     {
@@ -294,18 +290,11 @@
 
             contatosInstalado = await ContatosRepo.InstaladoAsync();
 
-            var resultCidades = await CidadesRepo.ListarAsync();
-            cidades = resultCidades?.ToList() ?? [];
-
-            var resultEstados = await EstadosRepo.ListarAsync();
-            estados = resultEstados?.ToList() ?? [];
         }
         catch (Exception ex)
         {
             Logger.LogError(ex, "Falha ao listar clientes");
             todos ??= [];
-            cidades ??= [];
-            estados ??= [];
             MostrarToast("Não foi possível carregar os clientes.", false);
         }
         finally
@@ -391,12 +380,6 @@
 
         if (editForm?.EditContext is { } contexto && !contexto.Validate()) return;
 
-        if (!cidades.Any(c => c.IdCidade == form.IdCidade && c.Ativo == true))
-        {
-            MostrarToast("Selecione uma cidade ativa.", false);
-            return;
-        }
-
         var documento = Digitos(form.CpfCnpj);
 
         if (documento.Length > 0 &&
@@ -418,6 +401,13 @@
 
         try
         {
+            // Confere no banco (a cidade pode ter sido inativada depois de escolhida).
+            if (await CidadesRepo.ObterAsync(form.IdCidade) is not { Ativo: true })
+            {
+                MostrarToast("Selecione uma cidade ativa.", false);
+                return;
+            }
+
             var cadastro = form.IdCliente == 0;
 
             var f = new Clientes
@@ -488,9 +478,6 @@
     private void SelecionarCidade(Cidades c)
     {
         if (c is null) return;
-
-        if (!cidades.Any(x => x.IdCidade == c.IdCidade))
-            cidades.Add(c);
 
         form.IdCidade = c.IdCidade;
         editForm?.EditContext?.NotifyFieldChanged(

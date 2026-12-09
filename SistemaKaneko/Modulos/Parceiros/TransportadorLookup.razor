@@ -5,8 +5,6 @@
 @using SistemaKaneko.Data
 @using SistemaKaneko.Components
 @inject TransportadoresRepository TransportadoresRepo
-@inject CidadesRepository CidadesRepo
-@inject EstadosRepository EstadosRepo
 @inject ILogger<TransportadorLookup> Logger
 
 <LookupModal Titulo="Consulta de Transportadores"
@@ -94,7 +92,6 @@
     [Parameter] public string Subtitulo { get; set; } = "Selecione o transportador";
 
     private List<Transportadores> transportadores = [];
-    private List<Cidades> cidades = [];
 
     private string pesquisa = "";
 
@@ -119,7 +116,7 @@
     }
 
     private string NomeCidade(Transportadores t) =>
-        t.Cidade?.Cidade ?? cidades.FirstOrDefault(c => c.IdCidade == t.IdCidade)?.Cidade ?? "—";
+        t.Cidade?.Cidade ?? "—";
 
     protected override async Task OnInitializedAsync() => await CarregarAsync();
 
@@ -130,15 +127,11 @@
         {
             var resultadoTransportadores = await TransportadoresRepo.ListarAsync();
             transportadores = resultadoTransportadores?.ToList() ?? [];
-
-            var resultadoCidades = await CidadesRepo.ListarAsync();
-            cidades = resultadoCidades?.ToList() ?? [];
         }
         catch (Exception ex)
         {
             Logger.LogError(ex, "Falha ao listar transportadores");
             transportadores = [];
-            cidades = [];
             MostrarToast("Não foi possível carregar os transportadores.", false);
         }
         finally

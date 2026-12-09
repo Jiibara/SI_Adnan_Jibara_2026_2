@@ -14,7 +14,6 @@
 @using SistemaKaneko.Components.LookUps
 @inject FuncionariosRepository FuncionariosRepo
 @inject CidadesRepository CidadesRepo
-@inject EstadosRepository EstadosRepo
 @inject FuncoesFuncionarioRepository FuncoesFuncionarioRepo
 @inject ILogger<FuncionariosPagina> Logger
 
@@ -298,8 +297,6 @@
 
 @code {
     private List<Funcionarios>? todos;
-    private List<Cidades> cidades = [];
-    private List<Estados> estados = [];
     private List<FuncoesFuncionario> funcoes = [];
 
     private FormFuncionario form = new();
@@ -337,11 +334,10 @@
         }
     }
 
-    private Estados? EstadoDe(Cidades? c) =>
-        c is null ? null : (c.Estado ?? estados.FirstOrDefault(e => e.IdEstado == c.IdEstado));
+    // A lista já vem com a cidade e o estado de cada linha (CidadesRepository.ListarPorIdsAsync).
+    private static Estados? EstadoDe(Cidades? c) => c?.Estado;
 
-    private Cidades? CidadeDe(Funcionarios? f) =>
-        f is null ? null : (f.Cidade ?? (f.IdCidade is int id && id > 0 ? cidades.FirstOrDefault(c => c.IdCidade == id) : null));
+    private static Cidades? CidadeDe(Funcionarios? f) => f?.Cidade;
 
     private FuncoesFuncionario? FuncaoDe(Funcionarios? f) =>
         f is null ? null : (f.Funcao ?? (f.IdFuncaoFuncionario is int id && id > 0 ? funcoes.FirstOrDefault(x => x.IdFuncaoFuncionario == id) : null));
@@ -380,11 +376,6 @@
             var resFunc = await FuncionariosRepo.ListarAsync();
             todos = resFunc?.ToList() ?? [];
 
-            var resCidades = await CidadesRepo.ListarAsync();
-            cidades = resCidades?.ToList() ?? [];
-
-            var resEstados = await EstadosRepo.ListarAsync();
-            estados = resEstados?.ToList() ?? [];
 
             var resFuncoes = await FuncoesFuncionarioRepo.ListarAsync();
             funcoes = resFuncoes?.ToList() ?? [];
@@ -393,8 +384,6 @@
         {
             Logger.LogError(ex, "Falha ao listar funcionários");
             todos ??= [];
-            cidades ??= [];
-            estados ??= [];
             funcoes ??= [];
             MostrarToast("Não foi possível carregar os funcionários.", false);
         }
@@ -494,12 +483,6 @@
 
         if (editForm?.EditContext is { } contexto && !contexto.Validate()) return;
 
-        if (!cidades.Any(c => c.IdCidade == form.IdCidade && c.Ativo == true))
-        {
-            MostrarToast("Selecione uma cidade ativa.", false);
-            return;
-        }
-
         if (!funcoes.Any(x => x.IdFuncaoFuncionario == form.IdFuncaoFuncionario && x.Ativo == true))
         {
             MostrarToast("Selecione uma função ativa.", false);
@@ -519,6 +502,13 @@
 
         try
         {
+            // Confere no banco (a cidade pode ter sido inativada depois de escolhida).
+            if (await CidadesRepo.ObterAsync(form.IdCidade) is not { Ativo: true })
+            {
+                MostrarToast("Selecione uma cidade ativa.", false);
+                return;
+            }
+
             var cadastro = form.IdFuncionario == 0;
 
             var f = new Funcionarios
@@ -588,9 +578,6 @@
     private void SelecionarCidade(Cidades c)
     {
         if (c is null) return;
-
-        if (!cidades.Any(x => x.IdCidade == c.IdCidade))
-            cidades.Add(c);
 
         form.IdCidade = c.IdCidade;
         editForm?.EditContext?.NotifyFieldChanged(

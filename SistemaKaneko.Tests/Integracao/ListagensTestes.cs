@@ -38,6 +38,9 @@ public class ListagensTestes(BancoTeste banco)
 
         var obtido = await repo.ObterAsync(cliente1);
         Assert.Equal(c1.IdCidade, obtido?.Cidade?.IdCidade);
+        // A tela mostra "Cidade - UF" com o que vem na lista, sem carregar todas as cidades e estados.
+        Assert.Equal("TS", c1.Cidade?.Estado?.Uf);
+        Assert.Equal("TS", obtido?.Cidade?.Estado?.Uf);
         Assert.Equal(condicao, obtido?.Condicao?.IdCondicaoPagamento);
     }
 

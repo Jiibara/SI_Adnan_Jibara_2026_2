@@ -27,6 +27,31 @@ public class CidadesRepository(NpgsqlDataSource db, Banco banco)
         return lista;
     }
 
+    // Várias cidades (com o estado) numa consulta só: usado pelas listas de clientes, fornecedores e
+    // transportadores, que precisam só das cidades das linhas, não de todas.
+    public static async Task<Dictionary<int, Cidades>> ListarPorIdsAsync(NpgsqlDataSource db, IEnumerable<int> ids)
+    {
+        var mapa = new Dictionary<int, Cidades>();
+        var lista = ids.Distinct().ToArray();
+        if (lista.Length == 0) return mapa;
+
+        await using var cmd = db.CreateCommand($"""
+            SELECT {Colunas}
+              FROM cidades c
+              LEFT JOIN estados e ON e.id_estado = c.id_estado
+             WHERE c.id_cidade = ANY(@ids)
+            """);
+        cmd.Parameters.AddWithValue("@ids", lista);
+
+        await using var rd = await cmd.ExecuteReaderAsync();
+        while (await rd.ReadAsync())
+        {
+            var item = Mapear(rd);
+            mapa[item.IdCidade] = item;
+        }
+        return mapa;
+    }
+
     public async Task<Cidades?> ObterAsync(int id)
     {
         await using var cmd = db.CreateCommand($"""

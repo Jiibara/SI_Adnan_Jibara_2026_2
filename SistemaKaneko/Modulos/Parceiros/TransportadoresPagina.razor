@@ -15,7 +15,6 @@
 @inject TransportadoresRepository TransportadoresRepo
 @inject ContatosRepository ContatosRepo
 @inject CidadesRepository CidadesRepo
-@inject EstadosRepository EstadosRepo
 @inject VeiculosRepository VeiculosRepo
 @inject ILogger<TransportadoresPagina> Logger
 
@@ -217,8 +216,6 @@
 
 @code {
     private List<Transportadores>? todos;
-    private List<Cidades> cidades = [];
-    private List<Estados> estados = [];
     private List<Veiculos> veiculos = [];
 
     private FormTransportador form = new();
@@ -258,11 +255,10 @@
         }
     }
 
-    private Estados? EstadoDe(Cidades? c) =>
-        c is null ? null : (c.Estado ?? estados.FirstOrDefault(e => e.IdEstado == c.IdEstado));
+    // A lista já vem com a cidade e o estado de cada linha (CidadesRepository.ListarPorIdsAsync).
+    private static Estados? EstadoDe(Cidades? c) => c?.Estado;
 
-    private Cidades? CidadeDe(Transportadores? t) =>
-        t is null ? null : (t.Cidade ?? (t.IdCidade is int id ? cidades.FirstOrDefault(c => c.IdCidade == id) : null));
+    private static Cidades? CidadeDe(Transportadores? t) => t?.Cidade;
 
     private Veiculos? VeiculoDe(Transportadores? t) =>
         t is null ? null : (t.Veiculo ?? (t.IdVeiculo is int id ? veiculos.FirstOrDefault(v => v.IdVeiculo == id) : null));
@@ -321,11 +317,6 @@
 
             contatosInstalado = await ContatosRepo.InstaladoAsync();
 
-            var resCidades = await CidadesRepo.ListarAsync();
-            cidades = resCidades?.ToList() ?? [];
-
-            var resEstados = await EstadosRepo.ListarAsync();
-            estados = resEstados?.ToList() ?? [];
 
             var resVeiculos = await VeiculosRepo.ListarAsync();
             veiculos = resVeiculos?.ToList() ?? [];
@@ -335,8 +326,6 @@
             Logger.LogError(ex, "Falha ao listar transportadores");
 
             todos ??= [];
-            cidades ??= [];
-            estados ??= [];
             veiculos ??= [];
 
             MostrarToast("Não foi possível carregar os transportadores.", false);
@@ -422,12 +411,6 @@
 
         if (editForm?.EditContext is { } contexto && !contexto.Validate()) return;
 
-        if (!cidades.Any(c => c.IdCidade == form.IdCidade && c.Ativo == true))
-        {
-            MostrarToast("Selecione uma cidade ativa.", false);
-            return;
-        }
-
         var documento = Digitos(form.CpfCnpj);
 
         if (documento.Length > 0 &&
@@ -449,6 +432,13 @@
 
         try
         {
+            // Confere no banco (a cidade pode ter sido inativada depois de escolhida).
+            if (await CidadesRepo.ObterAsync(form.IdCidade) is not { Ativo: true })
+            {
+                MostrarToast("Selecione uma cidade ativa.", false);
+                return;
+            }
+
             var cadastro = form.IdTransportador == 0;
 
             var t = new Transportadores
@@ -516,9 +506,6 @@
     private void SelecionarCidade(Cidades c)
     {
         if (c is null) return;
-
-        if (!cidades.Any(x => x.IdCidade == c.IdCidade))
-            cidades.Add(c);
 
         form.IdCidade = c.IdCidade;
 
