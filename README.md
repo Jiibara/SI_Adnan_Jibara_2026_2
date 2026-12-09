@@ -47,11 +47,12 @@ BCrypt · xUnit.
 │   │   ├── Usuarios/               Usuários, permissões, recuperação de senha
 │   │   └── Painel/                 Tela inicial
 │   ├── Components/                 Componentes compartilhados, layout, login e base das consultas
-│   ├── Data/                       Transação com auditoria (Banco.cs)
+│   ├── Data/                       Transação com auditoria (Banco.cs) e migrações do banco (Migracoes.cs)
+│   ├── Migracoes/                  Scripts numerados que criam e atualizam o banco (0001_..., 0002_...)
 │   ├── Seguranca/                  Catálogo de módulos, perfis, permissões e autorização por tela
 │   ├── Utils/                      CPF/CNPJ, formatação, textos
 │   ├── wwwroot/                    CSS (tema em css/cadastros.css) e JavaScript
-│   └── scripts/                    Scripts de banco; criar-banco.sql cria a estrutura (ver tabela abaixo)
+│   └── scripts/                    Scripts de apoio ao banco (ver tabela abaixo)
 ├── SistemaKaneko.Tests/            Testes automáticos (xUnit)
 │   ├── Unidade/                    Regras puras (CPF/CNPJ, perfis, histórico, situação da OS)
 │   └── Integracao/                 Regras no banco (notas, estoque, parcelas, usuários)
@@ -70,8 +71,10 @@ BCrypt · xUnit.
 
 ## Configuração do banco
 
-O banco é criado vazio pelo `SistemaKaneko/scripts/criar-banco.sql`: tabelas, view, funções, triggers de auditoria,
-índices e permissões do usuário da aplicação. Nenhum dado é inserido.
+A estrutura do banco é feita por **migrações** (DbUp): scripts numerados em `SistemaKaneko/Migracoes/`
+(`0001_estrutura-inicial.sql` cria tabelas, view, funções, triggers de auditoria, índices e permissões do usuário
+da aplicação; os seguintes mudam o que for preciso). O comando `migrar` aplica, em ordem, os que ainda não rodaram e
+anota cada um na tabela `schemaversions`. Nenhum dado de exemplo é inserido.
 
 1. **Crie o banco local.** O script pede a senha do usuário `postgres`, cria o usuário da aplicação (`adminkerp`) e o
    banco `kerp` vazio:
@@ -81,8 +84,9 @@ O banco é criado vazio pelo `SistemaKaneko/scripts/criar-banco.sql`: tabelas, v
    powershell -ExecutionPolicy Bypass -File scripts\banco-local.ps1
    ```
 
-   Use `-Recriar` para apagar e criar de novo. Sem o PowerShell, crie o banco e rode o script direto:
-   `psql -U postgres -d kerp -v ON_ERROR_STOP=1 -f scripts/criar-banco.sql`.
+   Use `-Recriar` para apagar e criar de novo. Sem o PowerShell, crie o banco vazio e aplique as migrações com a
+   conexão do `postgres`:
+   `KERP_MIGRACAO_CONEXAO="Host=127.0.0.1;Database=kerp;Username=postgres;Password=..." dotnet run -- migrar`.
 
 2. **Crie o primeiro usuário.** A senha é gravada em BCrypt pela extensão `pgcrypto`, que o script já instala:
 
@@ -154,7 +158,7 @@ O projeto `SistemaKaneko.Tests` tem dois grupos:
 | `Unidade` | CPF/CNPJ, perfis de permissão, texto do histórico, regra de situação da OS. | Não precisa. |
 | `Integracao` | Confirmar nota de entrada (estoque, custo médio ponderado, parcelas e arredondamento); cancelar (desfaz estoque e contas; bloqueia com parcela paga ou movimento posterior); nota de saída (baixa, sem saldo negativo, contas a receber, cancelamento); usuários (login sem diferenciar maiúsculas, inativo, senha, travas do próprio usuário). | `kerp_teste` |
 
-1. Crie o banco de testes (vazio, pelo `criar-banco.sql`; cada teste cria os próprios dados). Rode de novo para
+1. Crie o banco de testes (vazio, montado pelas migrações; cada teste cria os próprios dados). Rode de novo para
    voltar ao estado inicial. Pede a senha do `postgres`:
 
    ```powershell
@@ -170,20 +174,31 @@ O projeto `SistemaKaneko.Tests` tem dois grupos:
 
 Sem o `kerp_teste`, os testes de integração são **pulados** (não falham) com a instrução de como criar o banco.
 Para usar outro banco, defina `KERP_TESTE_CONEXAO`; por segurança os testes só rodam em banco com "teste" no nome.
+O `kerp_teste` precisa estar com todas as migrações; se faltar alguma, os testes de integração também são pulados.
+Os testes do próprio comando `migrar` criam e apagam um banco `kerp_teste_migracao` e só rodam com a variável
+`KERP_TESTE_POSTGRES` (conexão do `postgres`).
 
 ## Scripts de banco (`SistemaKaneko/scripts`)
 
 | Script | Para que serve | Rodar como |
 |---|---|---|
-| `criar-banco.sql` | Cria toda a estrutura do banco, sem dados. | `postgres` |
-| `banco-local.ps1` | Cria um banco local vazio com o `criar-banco.sql` (`-Banco`, `-Recriar`). | senha do `postgres` |
+| `migrar.ps1` | Aplica as migrações pendentes (`-Banco`, `-Porta 5434` para o servidor pelo túnel). | senha do `postgres` |
+| `banco-local.ps1` | Cria um banco local vazio e aplica as migrações (`-Banco`, `-Recriar`). | senha do `postgres` |
 | `banco-teste.ps1` | Cria/recria o `kerp_teste` para os testes. | senha do `postgres` |
 | `permissoes-admin.sql` | Dá ao `admin` todas as permissões. | `adminkerp` |
 | `dicionario-de-dados.sql` | Gera `docs/especificacao/07-dicionario-de-dados.md` a partir do banco. | `adminkerp` |
-| `os-notas.sql`, `indices-unicos.sql`, `historico-permissoes.sql`, `recuperacao-senha.sql`, `obrigatorios-not-null.sql`, `defeitos-procedimentos.sql`, `contatos.sql` | Atualizações para um banco criado antes dessas mudanças (rodar nessa ordem). Um banco novo já sai com tudo isso pelo `criar-banco.sql`. | `postgres` |
+| `os-notas.sql`, `indices-unicos.sql`, `historico-permissoes.sql`, `recuperacao-senha.sql`, `obrigatorios-not-null.sql`, `defeitos-procedimentos.sql`, `contatos.sql` | Histórico, de antes das migrações: levam um banco antigo até a estrutura da `0001` (rodar nessa ordem). Um banco novo já sai com tudo isso. | `postgres` |
 
-Ao mudar a estrutura do banco, altere o `criar-banco.sql` e, se houver bancos em uso, escreva também o script de
-atualização correspondente.
+**Mudança no banco = migração nova** em `SistemaKaneko/Migracoes/` com o próximo número (ex.:
+`0003_nome-da-mudanca.sql`); tabela ou sequência nova leva `GRANT` para `adminkerp` no mesmo script. Uma migração
+já aplicada não é editada: a correção vai numa migração nova.
+
+**Servidor:** depois de publicar uma versão nova, rode `scripts\migrar.ps1 -Porta 5434` (pelo túnel) ou, no próprio
+servidor, `KERP_MIGRACAO_CONEXAO="...;Username=postgres;Password=..." dotnet SistemaKaneko.dll migrar`. Na primeira
+vez, num banco criado antes das migrações, o comando confere que ele tem a estrutura da `0001` (todos os scripts de
+atualização acima aplicados) e só a marca como aplicada; se faltar algo, diz qual script rodar e não muda nada. Ao
+iniciar, o sistema avisa no log se houver migração pendente (ele não migra sozinho: conecta como `adminkerp`, que não
+pode alterar a estrutura).
 
 ## Documentação
 

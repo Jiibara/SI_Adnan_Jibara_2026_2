@@ -12,3 +12,4 @@ descartado. Uma decisão nova ganha o próximo número; uma decisão revista gan
 | [0005](0005-regras-de-situacao-dentro-da-transacao.md) | Regras de situação conferidas dentro da transação, com a linha travada |
 | [0006](0006-listas-por-periodo.md) | Listas que crescem sempre abrem por período, sem paginação |
 | [0007](0007-pastas-por-modulo.md) | Arquivos organizados por módulo, com os namespaces de antes |
+| [0008](0008-migracoes-com-dbup.md) | Banco criado e atualizado por migrações numeradas (DbUp), aplicadas como postgres |

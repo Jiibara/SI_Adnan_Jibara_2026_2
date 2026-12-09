@@ -49,6 +49,6 @@
 |---|---|---|
 | RNF40 | Código organizado por camadas. | Modelos (`Models`), acesso a dados (`Repository`/`Data`), segurança (`Seguranca`), telas (`Components`). Ver [08](08-diagramas-classe.md). |
 | RNF41 | Regras críticas testadas automaticamente. | Projeto `SistemaKaneko.Tests`: testes de unidade e de integração contra um banco de testes (`kerp_teste`). |
-| RNF42 | Banco reproduzível. | `scripts/criar-banco.sql` cria toda a estrutura, sem dados; `banco-local.ps1` e `banco-teste.ps1` recriam os bancos. |
+| RNF42 | Banco reproduzível. | Migrações numeradas (`Migracoes/`, DbUp) criam toda a estrutura, sem dados, e atualizam bancos existentes; a tabela `schemaversions` registra as aplicadas; `banco-local.ps1` e `banco-teste.ps1` recriam os bancos. |
 | RNF43 | Documentação atualizável. | Dicionário de dados gerado do banco (`scripts/dicionario-de-dados.sql`). |
 | RNF44 | Plataforma. | .NET 8 (Blazor Server) e PostgreSQL; roda em Windows ou Linux; cliente é qualquer navegador moderno. |

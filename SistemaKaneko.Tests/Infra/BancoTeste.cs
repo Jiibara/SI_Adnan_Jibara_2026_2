@@ -42,7 +42,7 @@ public sealed class BancoTeste : IAsyncLifetime
         {
             db = NpgsqlDataSource.Create(conexao);
 
-            // O banco é criado vazio (scripts/criar-banco.sql): na primeira vez cria o 'admin' dos testes,
+            // O banco é criado vazio (pelas migrações): na primeira vez cria o 'admin' dos testes,
             // com uma senha aleatória (nenhum teste faz login com ele).
             await using (var cmd = db.CreateCommand("""
                 INSERT INTO usuarios (usuario, email, senha, ativo)
@@ -58,15 +58,12 @@ public sealed class BancoTeste : IAsyncLifetime
                 IdAdmin = Convert.ToInt32(await cmd.ExecuteScalarAsync()
                     ?? throw new InvalidOperationException("usuário admin não encontrado"));
 
-            // Confere que o banco tem o schema atual (scripts\criar-banco.sql, aplicado pelo banco-teste.ps1).
-            await using (var cmd = db.CreateCommand("""
-                SELECT count(*) FROM information_schema.columns
-                 WHERE table_name = 'notas_saida' AND column_name = 'tipo_nota'
-                """))
-            {
-                if (Convert.ToInt32(await cmd.ExecuteScalarAsync()) == 0)
-                    throw new InvalidOperationException("o banco não tem o schema atual de scripts/criar-banco.sql");
-            }
+            // Confere que o banco está com todas as migrações de Migracoes/ (banco-teste.ps1 aplica todas).
+            var pendentes = await Migracoes.PendentesAsync(db);
+            if (pendentes.Count > 0)
+                throw new InvalidOperationException(
+                    "o banco não tem as migrações " + string.Join(", ", pendentes) +
+                    ". Aplique com: powershell -ExecutionPolicy Bypass -File scripts\\migrar.ps1 -Banco kerp_teste, ou recrie o banco");
 
             // Mesma sincronização que o sistema faz ao iniciar.
             await PermissoesRepository.SincronizarModulosAsync(db);

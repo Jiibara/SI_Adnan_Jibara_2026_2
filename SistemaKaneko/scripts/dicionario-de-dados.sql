@@ -1,7 +1,7 @@
 -- Gera o dicionário de dados (Markdown) a partir do próprio banco: colunas, tipos, nulidade, padrões,
 -- chaves primárias/estrangeiras e índices únicos. As descrições ficam nas listas abaixo.
 --
--- Como gerar (num banco criado pelo scripts/criar-banco.sql, ex.: kerp_teste):
+-- Como gerar (num banco montado pelas migrações de Migracoes/, ex.: kerp_teste):
 --   psql -h 127.0.0.1 -p 5432 -U adminkerp -d kerp_teste -X -q -t -A -f scripts/dicionario-de-dados.sql -o ../docs/especificacao/07-dicionario-de-dados.md
 --
 -- Tabela nova: acrescente a descrição em "descricao_tabela" (e, se precisar, colunas em "descricao_coluna").
@@ -55,7 +55,8 @@ WITH descricao_tabela (tabela, grupo, ordem, descricao) AS (
     ('usuarios', 'Segurança', 80, 'Usuários do sistema. Senha guardada como hash BCrypt; login e e-mail em minúsculas.'),
     ('modulos', 'Segurança', 81, 'Módulos (telas) com permissão. Preenchida pelo sistema ao iniciar.'),
     ('permissoes_usuarios', 'Segurança', 82, 'Permissões de cada usuário em cada módulo.'),
-    ('historico_permissoes', 'Segurança', 83, 'Histórico (somente inclusão) das alterações de usuários e permissões.')
+    ('historico_permissoes', 'Segurança', 83, 'Histórico (somente inclusão) das alterações de usuários e permissões.'),
+    ('schemaversions', 'Controle do banco', 90, 'Migrações aplicadas (DbUp): uma linha por script de Migracoes/, com a data em que rodou. Mantida pelo comando "migrar", não pela aplicação.')
 ),
 descricao_coluna (tabela, coluna, descricao) AS (
     VALUES

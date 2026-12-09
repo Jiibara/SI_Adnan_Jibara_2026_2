@@ -5,9 +5,9 @@
 -- Só a estrutura: tabelas, chaves, restrições, índices, view, funções,
 -- triggers de auditoria e permissões. Nenhum dado é inserido.
 --
--- Uso (como postgres, num banco vazio):
---   CREATE DATABASE kerp ENCODING 'UTF8';
---   psql -U postgres -d kerp -v ON_ERROR_STOP=1 -f scripts/criar-banco.sql
+-- Primeira migração: é aplicada pelo comando "migrar" (Data/Migracoes.cs), como
+-- postgres, num banco vazio. Não edite depois de aplicada: mudanças no banco vão
+-- em uma migração nova (0002_..., 0003_...). Veja scripts/banco-local.ps1.
 --
 -- Auditoria: toda tabela tem data_criacao, data_ultima_alteracao e
 -- id_usuario_ultima_alteracao, preenchidas pelo trigger trg_set_data_alteracao

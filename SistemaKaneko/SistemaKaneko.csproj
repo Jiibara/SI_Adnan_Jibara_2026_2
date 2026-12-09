@@ -10,7 +10,13 @@
   </PropertyGroup>
 
   <ItemGroup>
+    <!-- Migrações do banco (Data/Migracoes.cs): embutidas, com o nome do arquivo. -->
+    <EmbeddedResource Include="Migracoes\*.sql" LogicalName="Migracoes/%(Filename)%(Extension)" />
+  </ItemGroup>
+
+  <ItemGroup>
     <PackageReference Include="BCrypt.Net-Next" Version="4.2.0" />
+    <PackageReference Include="dbup-postgresql" Version="7.0.1" />
     <PackageReference Include="MailKit" Version="5.0.0" />
     <PackageReference Include="Npgsql" Version="10.0.3" />
   </ItemGroup>

@@ -10,7 +10,7 @@
 -- Como rodar (dono das tabelas = postgres; o adminkerp não pode criar tabelas):
 --   psql -h 127.0.0.1 -p 5432 -U postgres -d kerp -f scripts/defeitos-procedimentos.sql      (banco local)
 --   psql -h 127.0.0.1 -p 5434 -U postgres -d kerp -f scripts/defeitos-procedimentos.sql      (servidor, com o túnel)
--- Pode ser rodado mais de uma vez. Atualização para bancos já existentes: o criar-banco.sql já inclui isto.
+-- Pode ser rodado mais de uma vez. Atualização para bancos já existentes: a migração 0001_estrutura-inicial.sql já inclui isto.
 
 \set ON_ERROR_STOP on
 

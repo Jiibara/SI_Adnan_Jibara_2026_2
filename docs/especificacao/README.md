@@ -52,6 +52,6 @@ entre aspas é a mesma que o sistema mostra.
 - **Exceções:** `E1`, `E2`, ... com a **mensagem exata** mostrada ao usuário.
 - **Diagramas:** todos em **Mermaid** (`erDiagram`, `classDiagram`, `sequenceDiagram`, `stateDiagram-v2`), que o
   GitHub desenha direto na página.
-- **Modelo físico:** o banco é definido pelo `SistemaKaneko/scripts/criar-banco.sql` (só a estrutura, sem dados).
+- **Modelo físico:** o banco é definido pelas migrações de `SistemaKaneko/Migracoes/` (só a estrutura, sem dados).
   O dicionário de dados é gerado do banco por
   `scripts/dicionario-de-dados.sql`.

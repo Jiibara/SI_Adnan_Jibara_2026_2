@@ -9,6 +9,10 @@ using SistemaKaneko.Seguranca;
 using SistemaKaneko.Notificacoes;
 using System.Globalization;
 
+// "migrar": aplica as migracoes do banco e sai, sem subir o site (Data/Migracoes.cs).
+if (args.Length > 0 && args[0] == Migracoes.Comando)
+    return await Migracoes.ExecutarComandoAsync(args[1..], Console.Out);
+
 var builder = WebApplication.CreateBuilder(args);
 
 var cultura = new CultureInfo("pt-BR");
@@ -109,6 +113,9 @@ catch (Exception ex)
     app.Logger.LogWarning(ex, "Nao foi possivel sincronizar a tabela modulos.");
 }
 
+// So avisa no log: o sistema conecta como adminkerp, que nao pode alterar a estrutura do banco.
+await Migracoes.VerificarPendentesAsync(app.Services.GetRequiredService<NpgsqlDataSource>(), app.Logger);
+
 if (!app.Environment.IsDevelopment())
 {
     app.UseExceptionHandler("/Error", createScopeForErrors: true);
@@ -134,3 +141,4 @@ app.MapRazorComponents<App>()
     .AddInteractiveServerRenderMode();
 
 app.Run();
+return 0;

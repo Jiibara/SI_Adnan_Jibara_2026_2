@@ -1054,6 +1054,18 @@ Histórico (somente inclusão) das alterações de usuários e permissões.
 | `data_ultima_alteracao` | timestamp without time zone | não | CURRENT_TIMESTAMP |  | Data e hora da última alteração (trigger de auditoria). |
 | `id_usuario_ultima_alteracao` | integer | sim |  |  | Usuário da última alteração (preenchido pelo trigger de auditoria). |
 
+## Controle do banco
+
+### `schemaversions`
+
+Migrações aplicadas (DbUp): uma linha por script de Migracoes/, com a data em que rodou. Mantida pelo comando "migrar", não pela aplicação.
+
+| Coluna | Tipo | Nulo | Padrão | Chave | Descrição |
+|---|---|---|---|---|---|
+| `schemaversionsid` | integer | não | sequência | PK |  |
+| `scriptname` | character varying(255) | não |  |  |  |
+| `applied` | timestamp without time zone | não |  |  |  |
+
 ## Outros
 
 ### `clientes_emails`

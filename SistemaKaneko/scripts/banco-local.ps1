@@ -1,4 +1,4 @@
-﻿# Cria um banco local vazio a partir de scripts\criar-banco.sql (só a estrutura, sem dados),
+﻿# Cria um banco local vazio e aplica as migrações de Migracoes/ (só a estrutura, sem dados),
 # para rodar o sistema sem o túnel SSH (perfil "local" do launchSettings).
 #
 # Uso:  powershell -ExecutionPolicy Bypass -File scripts\banco-local.ps1
@@ -14,10 +14,8 @@ param(
 
 $ErrorActionPreference = "Stop"
 $psql = Join-Path $PgBin "psql.exe"
-$schema = Join-Path $PSScriptRoot "criar-banco.sql"
 
 if (-not (Test-Path $psql)) { throw "psql não encontrado em $psql" }
-if (-not (Test-Path $schema)) { throw "Script não encontrado: $schema" }
 if ($Banco -notmatch '^[a-z_][a-z0-9_]*$') { throw "Nome de banco inválido: $Banco" }
 
 if (-not $env:PGPASSWORD) {
@@ -43,8 +41,8 @@ try {
     }
     Invoke-Psql "postgres" @("-c", "CREATE DATABASE $Banco TEMPLATE template0 ENCODING 'UTF8';")
 
-    # 3. Estrutura (tabelas, triggers, índices, permissões do adminkerp)
-    Invoke-Psql $Banco @("-f", $schema)
+    # 3. Estrutura (tabelas, triggers, índices, permissões do adminkerp): as migrações, como postgres
+    & (Join-Path $PSScriptRoot "migrar.ps1") -Porta $Porta -Banco $Banco
 
     Write-Host "Banco '$Banco' pronto (vazio)." -ForegroundColor Green
 }
