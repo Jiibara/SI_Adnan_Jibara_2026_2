@@ -1,0 +1,99 @@
+﻿@namespace SistemaKaneko.Telas
+@* Serviços efetuados da OS técnica: o técnico de cada linha vem do usuário logado (a página adiciona).
+   Toda alteração avisa a página (OnAlterado) para os totais, que ficam em outro componente, se atualizarem. *@
+
+<div class="os-subtitle">Serviços efetuados</div>
+
+<div class="form-grid" style="--cols: minmax(280px, 520px)">
+    <div class="field">
+        <LookupField Value=""
+                     Placeholder="Pesquisar serviço para adicionar..."
+                     OnSearch="OnPesquisar" />
+    </div>
+</div>
+
+<div class="os-table-section">
+    <div class="table-scroll">
+        <table class="data-table">
+            <thead>
+                <tr>
+                    <th class="text-right" style="width:90px">Código</th>
+                    <th>Serviço</th>
+                    <th class="text-right" style="width:100px">Qtde</th>
+                    <th class="text-right" style="width:130px">Valor unit.</th>
+                    <th class="text-right" style="width:100px">Desc. %</th>
+                    <th class="text-right" style="width:130px">Desc. R$ (un.)</th>
+                    <th class="text-right" style="width:130px">Valor bruto</th>
+                    <th class="text-right" style="width:140px">Valor c/ desconto</th>
+                    <th class="text-right" style="width:90px">Cód. téc.</th>
+                    <th style="width:350px">Técnico</th>
+                    <th></th>
+                </tr>
+            </thead>
+            <tbody>
+                @if (Itens.Count == 0)
+                {
+                    <tr><td colspan="11" class="text-center">Nenhum serviço adicionado.</td></tr>
+                }
+
+                @foreach (var item in Itens)
+                {
+                    <tr @key="item.IdServico">
+                        <td class="text-right mono">@item.IdServico</td>
+                        <td class="cell-name">@NomeServico(item.IdServico)</td>
+                        <td>
+                            <InputNumero class="form-input text-right os-cell-input" @bind-Value="item.Quantidade" @bind-Value:after="Alterado" />
+                        </td>
+                        <td>
+                            <InputNumero class="form-input text-right os-cell-input" @bind-Value="item.ValorUnitario" @bind-Value:after="Alterado" />
+                        </td>
+                        <td>
+                            <InputNumero class="form-input text-right os-cell-input"
+                                         Value="item.PercentualExibido"
+                                         ValueChanged="@((decimal v) => { item.DefinirPercentual(v); return Alterado(); })"
+                                         ValueExpression="@(() => item.PercentualExibido)"
+                                         @onblur="item.NormalizarDescontos" />
+                        </td>
+                        <td>
+                            <InputNumero class="form-input text-right os-cell-input"
+                                         Value="item.DescontoUnitario"
+                                         ValueChanged="@((decimal v) => { item.DefinirValor(v); return Alterado(); })"
+                                         ValueExpression="@(() => item.DescontoUnitario)"
+                                         @onblur="item.NormalizarDescontos" />
+                        </td>
+                        <td class="text-right mono">@item.Bruto.ToString("C2", Br)</td>
+                        <td class="text-right mono"><strong>@item.Total.ToString("C2", Br)</strong></td>
+                        <td class="text-right mono">@(item.IdFuncionario > 0 ? item.IdFuncionario.ToString() : "")</td>
+                        <td>
+                            <input class="form-input os-cell-input"
+                                   style="min-width:160px;background-color:#f1f5f9"
+                                   value="@NomeFuncionario(item.IdFuncionario)"
+                                   readonly />
+                        </td>
+                        <td class="text-right">
+                            <button type="button" class="btn-secondary" @onclick="() => Remover(item)">
+                                Remover
+                            </button>
+                        </td>
+                    </tr>
+                }
+            </tbody>
+        </table>
+    </div>
+</div>
+
+@code {
+    [Parameter, EditorRequired] public List<FormOsServico> Itens { get; set; } = [];
+    [Parameter] public EventCallback OnPesquisar { get; set; }
+    [Parameter] public EventCallback OnAlterado { get; set; }
+    [Parameter, EditorRequired] public Func<int, string> NomeServico { get; set; } = id => $"Serviço #{id}";
+    [Parameter, EditorRequired] public Func<int, string> NomeFuncionario { get; set; } = id => $"#{id}";
+
+    private Task Alterado() => OnAlterado.InvokeAsync();
+
+    private Task Remover(FormOsServico item)
+    {
+        Itens.Remove(item);
+        return Alterado();
+    }
+}

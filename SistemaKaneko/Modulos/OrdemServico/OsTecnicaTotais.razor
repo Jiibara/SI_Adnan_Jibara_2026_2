@@ -1,0 +1,63 @@
+﻿@namespace SistemaKaneko.Telas
+@* Totais, situação e observação do técnico (aba Atendimento). Os valores vêm do FormOsTecnica. *@
+
+<div class="os-totalizadores">
+    <div class="field">
+        <label>Total de serviços</label>
+        <input class="form-input text-right" value="@Form.TotalServicos.ToString("C2", Br)" readonly />
+    </div>
+
+    <div class="field">
+        <label>Total de peças</label>
+        <input class="form-input text-right" value="@Form.TotalPecas.ToString("C2", Br)" readonly />
+    </div>
+
+    <div class="field">
+        <label>Subtotal bruto</label>
+        <input class="form-input text-right" value="@Form.Subtotal.ToString("C2", Br)" readonly />
+    </div>
+
+    <div class="field">
+        <label>Desconto</label>
+        <input class="form-input text-right" value="@Form.DescontoTotal.ToString("C2", Br)" readonly />
+    </div>
+</div>
+
+<div class="form-grid" style="--cols: 90px minmax(260px, 1fr) minmax(200px, 260px); margin-top:14px">
+    <div class="field">
+        <label>Cód.</label>
+        <input class="form-input text-right"
+               style="background-color:#f1f5f9"
+               value="@(Form.IdSituacaoOs > 0 ? Form.IdSituacaoOs.ToString() : "")"
+               readonly />
+    </div>
+
+    <div class="field">
+        <label>Situação <span>*</span></label>
+        <LookupField Value="@NomeSituacao"
+                     Placeholder="Pesquisar situação..."
+                     OnSearch="OnPesquisarSituacao" />
+    </div>
+
+    <div class="field">
+        <label style="font-weight:600">Total geral</label>
+        <input class="form-input text-right"
+               style="font-weight:700"
+               value="@Form.TotalGeral.ToString("C2", Br)"
+               readonly />
+    </div>
+</div>
+
+<div class="form-grid" style="--cols: 1fr; margin-top:14px">
+    <div class="field">
+        <label>Observação do técnico</label>
+        <InputUpper class="form-input" @bind-Value="Form.ObservacaoTecnico" rows="3" maxlength="150" />
+        <ValidationMessage For="@(() => Form.ObservacaoTecnico)" />
+    </div>
+</div>
+
+@code {
+    [Parameter, EditorRequired] public FormOsTecnica Form { get; set; } = default!;
+    [Parameter] public string NomeSituacao { get; set; } = "";
+    [Parameter] public EventCallback OnPesquisarSituacao { get; set; }
+}

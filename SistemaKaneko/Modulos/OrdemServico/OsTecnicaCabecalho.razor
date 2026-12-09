@@ -1,0 +1,70 @@
+﻿@namespace SistemaKaneko.Telas
+@* Cabeçalho da parte técnica: dados que vêm da abertura da OS (só leitura) e os avisos de consulta e garantia. *@
+
+<div class="table-card" style="padding:20px">
+    <div class="form-grid" style="--cols: 100px minmax(260px, 1fr) 180px">
+        <div class="field">
+            <label>Nº OS</label>
+            <input class="form-input text-right" style="background-color:#f1f5f9" value="@Os.NumeroOs" readonly />
+        </div>
+
+        <div class="field">
+            <label>Cliente</label>
+            <input class="form-input" style="background-color:#f1f5f9" value="@Cliente" readonly />
+        </div>
+
+        <div class="field">
+            <label>Telefone</label>
+            <input class="form-input" style="background-color:#f1f5f9" value="@Telefone" readonly />
+        </div>
+    </div>
+
+    <div class="form-grid" style="--cols: minmax(220px, 1fr) 160px minmax(220px, 1fr)">
+        <div class="field">
+            <label>Aparelho</label>
+            <input class="form-input" style="background-color:#f1f5f9" value="@Aparelho" readonly />
+        </div>
+
+        <div class="field">
+            <label>Série</label>
+            <input class="form-input" style="background-color:#f1f5f9" value="@Os.Serie" readonly />
+        </div>
+
+        <div class="field">
+            <label>Acessório</label>
+            <input class="form-input" style="background-color:#f1f5f9" value="@Os.Acessorio" readonly />
+        </div>
+    </div>
+
+    <div class="form-grid" style="--cols: 1fr">
+        <div class="field">
+            <label>Defeito reclamado</label>
+            <input class="form-input" style="background-color:#f1f5f9" value="@Defeitos" readonly />
+        </div>
+    </div>
+
+    @if (SomenteLeitura)
+    {
+        <div class="os-aviso" style="background:#fef2f2;border-color:#fecaca;color:#991b1b">
+            @(OsFechada
+                ? "OS fechada: somente consulta. Não pode ser alterada."
+                : "Somente consulta: você não tem permissão para alterar a parte técnica.")
+        </div>
+    }
+
+    @if (TemGarantia)
+    {
+        <div class="os-aviso">Retorno / Garantia: sem custo para o cliente. O total geral fica em R$ 0,00.</div>
+    }
+</div>
+
+@code {
+    [Parameter, EditorRequired] public OrdemServicos Os { get; set; } = default!;
+    [Parameter] public string Cliente { get; set; } = "";
+    [Parameter] public string Telefone { get; set; } = "";
+    [Parameter] public string Aparelho { get; set; } = "";
+    [Parameter] public string Defeitos { get; set; } = "";
+    [Parameter] public bool SomenteLeitura { get; set; }
+    [Parameter] public bool OsFechada { get; set; }
+    [Parameter] public bool TemGarantia { get; set; }
+}

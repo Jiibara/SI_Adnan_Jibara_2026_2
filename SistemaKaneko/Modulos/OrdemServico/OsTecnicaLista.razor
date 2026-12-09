@@ -1,0 +1,121 @@
+﻿@namespace SistemaKaneko.Telas
+@* Lista de OS da parte técnica (abertas; fechadas com a caixa marcada). A página carrega as OS e abre a escolhida. *@
+
+<div class="table-card">
+    <div class="table-toolbar">
+        <SearchBox @bind-Value="filtro"
+                   Placeholder="Pesquisar número, cliente, aparelho ou série..." />
+
+        <label class="check-row" style="margin:0 12px">
+            <input type="checkbox" checked="@MostrarFechadas" @onchange="AlternarFechadas" />
+            Mostrar OS fechadas
+        </label>
+
+        <span class="result-count">@Listadas.Count @(MostrarFechadas ? "OS" : "OS aberta(s)")</span>
+    </div>
+
+    @if (Carregando)
+    {
+        <div class="loading">Carregando ordens de serviço...</div>
+    }
+    else if (Listadas.Count == 0)
+    {
+        <EmptyState Title="Nenhuma OS encontrada"
+                    Description="Abra uma nova OS ou altere sua pesquisa." />
+    }
+    else
+    {
+        <div class="table-scroll">
+            <table class="data-table">
+                <thead>
+                    <tr>
+                        <th class="text-right">Nº OS</th>
+                        <th>Abertura</th>
+                        <th>Cliente</th>
+                        <th>Aparelho</th>
+                        <th>Série</th>
+                        <th>Situação</th>
+                        <th class="text-right">Ações</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    @foreach (var o in Listadas)
+                    {
+                        <tr @key="o.NumeroOs">
+                            <td class="text-right mono">@o.NumeroOs</td>
+                            <td>@(o.DataAtendimento == default ? "-" : o.DataAtendimento.ToString("dd/MM/yyyy", Br))</td>
+                            <td class="cell-name">@NomeCliente(o)</td>
+                            <td>@(o.Aparelho?.Aparelho ?? "-")</td>
+                            <td class="mono">@(string.IsNullOrEmpty(o.Serie) ? "-" : o.Serie)</td>
+                            <td>
+                                <span class="status-badge @ClasseSituacao(o)">@(o.SituacaoOs?.SituacaoOs ?? "-")</span>
+                            </td>
+                            <td class="text-right">
+                                @if (EstaFechada(o))
+                                {
+                                    <button type="button" class="btn-secondary" @onclick="() => OnAbrir.InvokeAsync(o.NumeroOs)">
+                                        Consultar
+                                    </button>
+                                }
+                                else
+                                {
+                                    <button type="button" class="btn-primary" @onclick="() => OnAbrir.InvokeAsync(o.NumeroOs)">
+                                        Técnico
+                                    </button>
+                                }
+                            </td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        </div>
+    }
+</div>
+
+@code {
+    [Parameter] public List<OrdemServicos>? Ordens { get; set; }
+    [Parameter] public bool Carregando { get; set; }
+    [Parameter] public bool MostrarFechadas { get; set; }
+    [Parameter] public EventCallback<bool> MostrarFechadasChanged { get; set; }
+    [Parameter] public EventCallback<int> OnAbrir { get; set; }
+
+    private string filtro = "";
+
+    public static bool EstaFechada(OrdemServicos o) =>
+        OrdemServicoRepository.SituacaoFechada(o.SituacaoOs?.SituacaoOs);
+
+    public static string NomeCliente(OrdemServicos o) =>
+        o.Cliente?.Cliente is { Length: > 0 } nome
+            ? nome
+            : o.IdCliente > 0 ? $"#{o.IdCliente}" : "-";
+
+    private static string ClasseSituacao(OrdemServicos o)
+    {
+        if ((o.SituacaoOs?.SituacaoOs ?? "").Contains("cancel", StringComparison.OrdinalIgnoreCase))
+            return "status-inativo";
+
+        return EstaFechada(o) ? "status-ativo" : "status-pendente";
+    }
+
+    private Task AlternarFechadas(ChangeEventArgs e) =>
+        MostrarFechadasChanged.InvokeAsync(e.Value is bool valor ? valor : bool.TryParse(e.Value?.ToString(), out var v) && v);
+
+    private List<OrdemServicos> Listadas
+    {
+        get
+        {
+            if (Ordens is null) return [];
+
+            var pesquisa = (filtro ?? "").Trim();
+
+            return Ordens.Where(o =>
+            {
+                if (!MostrarFechadas && EstaFechada(o)) return false;
+                if (pesquisa.Length == 0) return true;
+
+                var texto = $"{o.NumeroOs} {NomeCliente(o)} {o.Aparelho?.Aparelho} {o.ModeloAparelho} {o.Serie}";
+                return texto.Contains(pesquisa, StringComparison.OrdinalIgnoreCase);
+            }).ToList();
+        }
+    }
+}

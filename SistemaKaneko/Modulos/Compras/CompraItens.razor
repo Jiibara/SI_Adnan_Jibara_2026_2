@@ -1,0 +1,71 @@
+﻿@namespace SistemaKaneko.Telas
+@* Itens do pedido de compra com o rateio de frete/seguro/outras e o custo final (já calculados no formulário). *@
+
+<div class="table-scroll" style="margin-top:12px">
+    <table class="data-table">
+        <thead>
+            <tr>
+                <th>Produto</th>
+                <th>Unid.</th>
+                <th class="text-right">Qtd.</th>
+                <th class="text-right">Vlr. Unit.</th>
+                <th class="text-right">Vlr. Bruto</th>
+                <th class="text-right">Desconto total</th>
+                <th class="text-right">Vlr. Líquido</th>
+                <th class="text-right">Rateio</th>
+                <th class="text-right">Custo Final (unit.)</th>
+                <th></th>
+            </tr>
+        </thead>
+        <tbody>
+            @if (Itens.Count == 0)
+            {
+                <tr>
+                    <td colspan="10" class="text-center">Nenhum item adicionado.</td>
+                </tr>
+            }
+
+            @foreach (var item in Itens)
+            {
+                <tr @key="item.IdProduto">
+                    <td class="cell-name">
+                        @(string.IsNullOrEmpty(item.Nome) ? $"Produto #{item.IdProduto}" : item.Nome)
+                    </td>
+                    <td class="mono">@(string.IsNullOrEmpty(item.Unidade) ? "-" : item.Unidade)</td>
+                    <td class="text-right mono">@item.Quantidade.ToString("0.###", Br)</td>
+                    <td class="text-right mono">@item.ValorUnitario.ToString("C2", Br)</td>
+                    <td class="text-right mono">@item.Bruto.ToString("C2", Br)</td>
+                    <td class="text-right mono"
+                        style="@(item.DescontoExcede ? "color:#b45309;font-weight:700" : "")"
+                        title="@(item.DescontoExcede ? "Desconto unitário maior que o valor unitário" : "")">
+                        @item.DescontoTotal.ToString("C2", Br)
+                    </td>
+                    <td class="text-right mono">@item.ValorTotal.ToString("C2", Br)</td>
+                    <td class="text-right mono"
+                        style="cursor:help"
+                        title="@Rateio(item)">
+                        @item.RateioTotal.ToString("C2", Br)
+                    </td>
+                    <td class="text-right mono">
+                        <strong>@item.CustoFinal.ToString("C2", Br)</strong>
+                    </td>
+                    <td class="text-right">
+                        <button type="button"
+                                class="btn-secondary"
+                                @onclick="() => OnRemover.InvokeAsync(item)">
+                            Remover
+                        </button>
+                    </td>
+                </tr>
+            }
+        </tbody>
+    </table>
+</div>
+
+@code {
+    [Parameter, EditorRequired] public List<FormItemCompra> Itens { get; set; } = [];
+    [Parameter] public EventCallback<FormItemCompra> OnRemover { get; set; }
+
+    private static string Rateio(FormItemCompra item) =>
+        $"Frete: {item.RateioFrete.ToString("C2", Br)} · Seguro: {item.RateioSeguro.ToString("C2", Br)} · Outras: {item.RateioOutras.ToString("C2", Br)}";
+}

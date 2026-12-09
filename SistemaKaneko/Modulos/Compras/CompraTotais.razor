@@ -1,0 +1,69 @@
+﻿@namespace SistemaKaneko.Telas
+@* Totais do pedido de compra: produtos, descontos, despesas (editáveis) e total. Mudar uma despesa recalcula
+   o rateio no formulário e avisa a página (OnAlterado) para redesenhar a tabela de itens. *@
+
+<div class="form-grid" style="--cols: repeat(7, minmax(130px, 1fr))">
+    <div class="field">
+        <label>Produtos bruto</label>
+        <input class="form-input text-right"
+               value="@Form.ValorProdutos.ToString("C2", Br)"
+               readonly />
+    </div>
+
+    <div class="field">
+        <label>Total descontos (itens)</label>
+        <input class="form-input text-right"
+               value="@Form.ValorDesconto.ToString("C2", Br)"
+               readonly />
+    </div>
+
+    <div class="field">
+        <label>Produtos líquido</label>
+        <input class="form-input text-right"
+               value="@((Form.ValorProdutos - Form.ValorDesconto).ToString("C2", Br))"
+               readonly />
+    </div>
+
+    <div class="field">
+        <label>Valor frete</label>
+        <InputNumero class="form-input text-right"
+                     @bind-Value="Form.ValorFrete"
+                     @bind-Value:after="Recalcular" />
+        <ValidationMessage For="@(() => Form.ValorFrete)" />
+    </div>
+
+    <div class="field">
+        <label>Valor seguro</label>
+        <InputNumero class="form-input text-right"
+                     @bind-Value="Form.ValorSeguro"
+                     @bind-Value:after="Recalcular" />
+        <ValidationMessage For="@(() => Form.ValorSeguro)" />
+    </div>
+
+    <div class="field">
+        <label>Outras despesas</label>
+        <InputNumero class="form-input text-right"
+                     @bind-Value="Form.OutrasDespesas"
+                     @bind-Value:after="Recalcular" />
+        <ValidationMessage For="@(() => Form.OutrasDespesas)" />
+    </div>
+
+    <div class="field">
+        <label>Valor total da compra</label>
+        <input class="form-input text-right"
+               style="font-weight:700"
+               value="@Form.ValorTotal.ToString("C2", Br)"
+               readonly />
+    </div>
+</div>
+
+@code {
+    [Parameter, EditorRequired] public FormCompra Form { get; set; } = default!;
+    [Parameter] public EventCallback OnAlterado { get; set; }
+
+    private Task Recalcular()
+    {
+        Form.Recalcular();
+        return OnAlterado.InvokeAsync();
+    }
+}

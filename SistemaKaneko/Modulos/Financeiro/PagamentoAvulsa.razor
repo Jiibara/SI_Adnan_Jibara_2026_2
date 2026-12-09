@@ -1,0 +1,118 @@
+﻿@namespace SistemaKaneko.Telas
+@* Janela de pagamento de uma parcela avulsa. Desconto, juros e multa são calculados com os percentuais da
+   parcela (Utils/EncargosPagamento); o repositório refaz a mesma conta ao gravar. *@
+
+<ModalKeys OnEscape="OnFechar" OnEnter="OnConfirmar" />
+<ModalShell Title="Registrar pagamento"
+            OnRequestClose="OnFechar">
+    <ChildContent>
+        <div class="form-stack">
+            <div class="form-grid" style="--cols: 1fr 1fr">
+                <div class="field">
+                    <label>Nota</label>
+                    <input class="form-input readonly-field"
+                           value="@($"{Conta.NotaNumero}/{Conta.NotaModelo}-{Conta.NotaSerie}")"
+                           readonly />
+                </div>
+                <div class="field">
+                    <label>Parcela</label>
+                    <input class="form-input readonly-field"
+                           value="@($"{Conta.NumeroParcela}/{Conta.TotalParcelas}")"
+                           readonly />
+                </div>
+            </div>
+
+            <div class="form-grid" style="--cols: 1fr 1fr">
+                <div class="field">
+                    <label>Valor original</label>
+                    <input class="form-input readonly-field"
+                           value="@Conta.ValorOriginal.ToString("C2", Br)"
+                           readonly />
+                </div>
+                <div class="field">
+                    <label>Vencimento</label>
+                    <input class="form-input readonly-field"
+                           value="@Conta.DataVencimento.ToString("dd/MM/yyyy")"
+                           readonly />
+                </div>
+            </div>
+
+            <div class="form-grid" style="--cols: 1fr 1fr">
+                <div class="field">
+                    <label>Data do pagamento <span>*</span></label>
+                    <DatePicker Value="@DataPagamento"
+                                ValueChanged="@((DateTime? valor) => valor.HasValue ? DataPagamentoChanged.InvokeAsync(valor.Value) : Task.CompletedTask)"
+                                MaxDate="@DateTime.Today"
+                                MinDate="@Conta.DataEmissao"
+                                CssClass="form-input" />
+                </div>
+                <div class="field">
+                    <label>Forma de pagamento <span>*</span></label>
+                    <select class="form-input" value="@IdFormaPagamento"
+                            @onchange="AlterarForma">
+                        <option value="">Selecione...</option>
+                        @foreach (var forma in Formas)
+                        {
+                            <option value="@forma.IdFormaPagamento">@forma.FormaPagamento</option>
+                        }
+                    </select>
+                </div>
+            </div>
+
+            <div class="form-grid" style="--cols: 1fr 1fr 1fr">
+                <div class="field">
+                    <label>Desconto (R$)</label>
+                    <input class="form-input readonly-field text-right" value="@Encargos.Desconto.ToString("C2", Br)" readonly />
+                </div>
+                <div class="field">
+                    <label>Juros (R$)</label>
+                    <input class="form-input readonly-field text-right" value="@Encargos.Juros.ToString("C2", Br)" readonly />
+                </div>
+                <div class="field">
+                    <label>Multa (R$)</label>
+                    <input class="form-input readonly-field text-right" value="@Encargos.Multa.ToString("C2", Br)" readonly />
+                </div>
+            </div>
+
+            <div class="payment-summary">
+                <div>
+                    <span>Valor a pagar</span>
+                    <strong>@Encargos.Total.ToString("C2", Br)</strong>
+                </div>
+                <p>
+                    Valor original − desconto + juros + multa, calculados pelo sistema: desconto até o vencimento;
+                    depois dele, multa e juros ao mês proporcionais aos dias de atraso.
+                    @if (Encargos.DiasAtraso > 0)
+                    {
+                        <span style="font-weight:600">@Encargos.DiasAtraso @(Encargos.DiasAtraso == 1 ? "dia" : "dias") de atraso.</span>
+                    }
+                </p>
+            </div>
+        </div>
+    </ChildContent>
+    <FooterContent>
+        <button type="button" class="btn-secondary" @onclick="OnFechar" disabled="@Salvando">Voltar</button>
+        <button type="button" class="btn-primary" @onclick="OnConfirmar" disabled="@Salvando">
+            @(Salvando ? "Registrando..." : "Confirmar pagamento")
+        </button>
+    </FooterContent>
+</ModalShell>
+
+@code {
+    [Parameter, EditorRequired] public ContasPagarAvulsa Conta { get; set; } = default!;
+    [Parameter] public List<FormasPagamento> Formas { get; set; } = [];
+    [Parameter] public DateTime DataPagamento { get; set; }
+    [Parameter] public EventCallback<DateTime> DataPagamentoChanged { get; set; }
+    [Parameter] public string IdFormaPagamento { get; set; } = "";
+    [Parameter] public EventCallback<string> IdFormaPagamentoChanged { get; set; }
+    [Parameter] public bool Salvando { get; set; }
+    [Parameter] public EventCallback OnConfirmar { get; set; }
+    [Parameter] public EventCallback OnFechar { get; set; }
+
+    private Task AlterarForma(ChangeEventArgs e) => IdFormaPagamentoChanged.InvokeAsync(e.Value?.ToString() ?? "");
+
+    // Calculados (Utils/EncargosPagamento): a mesma conta que a página confere e o repositório grava.
+    private EncargosPagamento.Resultado Encargos => EncargosPagamento.Calcular(
+        Conta.ValorOriginal, Conta.DataVencimento, DataPagamento,
+        Conta.PercentualJuros, Conta.PercentualMulta, Conta.PercentualDesconto);
+}

@@ -1,0 +1,78 @@
+﻿@namespace SistemaKaneko.Telas
+@* Checklist de procedimentos efetuados (aba Equipamento). Os sugeridos pelos defeitos já vêm da abertura da OS;
+   a página adiciona outros pela consulta (OnPesquisar). *@
+
+<div class="os-subtitle">Procedimentos efetuados</div>
+
+<div class="form-grid" style="--cols: minmax(280px, 520px)">
+    <div class="field">
+        <LookupField Value=""
+                     Placeholder="Pesquisar procedimento para adicionar..."
+                     OnSearch="OnPesquisar" />
+    </div>
+</div>
+
+<div class="os-table-section">
+    <div class="table-scroll">
+        <table class="data-table">
+            <thead>
+                <tr>
+                    <th class="text-right" style="width:90px">Código</th>
+                    <th>Procedimento</th>
+                    <th style="width:100px">Posição</th>
+                    <th style="width:330px">Data / hora fim</th>
+                    <th class="text-center" style="width:90px">Checagem</th>
+                    <th>Obs.</th>
+                    <th></th>
+                </tr>
+            </thead>
+            <tbody>
+                @if (Itens.Count == 0)
+                {
+                    <tr><td colspan="7" class="text-center">Nenhum procedimento adicionado.</td></tr>
+                }
+
+                @foreach (var item in Itens)
+                {
+                    <tr @key="item.IdProcedimento">
+                        <td class="text-right mono">@item.IdProcedimento</td>
+                        <td class="cell-name">@(string.IsNullOrEmpty(item.Nome) ? $"Procedimento #{item.IdProcedimento}" : item.Nome)</td>
+                        <td>
+                            <InputUpper class="form-input os-cell-input" @bind-Value="item.Posicao" maxlength="5" />
+                        </td>
+                        <td>
+                            <div style="display:flex;gap:6px">
+                                <DatePicker Value="@(item.HoraFim?.Date)"
+                                            ValueChanged="@((DateTime? d) => item.AlterarData(d))"
+                                            CssClass="form-input" />
+                                <input type="time"
+                                       class="form-input"
+                                       style="max-width:120px"
+                                       value="@(item.HoraFim?.ToString("HH:mm"))"
+                                       @onchange="e => item.AlterarHora(e.Value?.ToString())" />
+                            </div>
+                        </td>
+                        <td class="text-center">
+                            <input type="checkbox"
+                                   checked="@item.Checagem"
+                                   @onchange="e => item.Checagem = e.Value is bool v ? v : bool.TryParse(e.Value?.ToString(), out var b) && b" />
+                        </td>
+                        <td>
+                            <InputUpper class="form-input" @bind-Value="item.Observacao" maxlength="150" />
+                        </td>
+                        <td class="text-right">
+                            <button type="button" class="btn-secondary" @onclick="() => Itens.Remove(item)">
+                                Remover
+                            </button>
+                        </td>
+                    </tr>
+                }
+            </tbody>
+        </table>
+    </div>
+</div>
+
+@code {
+    [Parameter, EditorRequired] public List<FormOsProcedimento> Itens { get; set; } = [];
+    [Parameter] public EventCallback OnPesquisar { get; set; }
+}

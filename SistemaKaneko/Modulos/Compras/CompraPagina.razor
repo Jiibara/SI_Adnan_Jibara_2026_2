@@ -4,7 +4,6 @@
 @attribute [Modulo(ModulosSistema.Compras)]
 @attribute [Microsoft.AspNetCore.Authorization.Authorize]
 @inherits FormularioBase
-@using System.ComponentModel.DataAnnotations
 @using System.Globalization
 @using Microsoft.AspNetCore.Components.Forms
 @using Npgsql
@@ -64,8 +63,8 @@
                 <td>@c.DataCompra.ToString("dd/MM/yyyy", Br)</td>
                 <td class="text-right mono">@c.ValorTotal.ToString("C2", Br)</td>
                 <td>
-                    <span class="status-badge @ClasseSituacao(c.Situacao)">
-                        @RotuloSituacao(c.Situacao)
+                    <span class="status-badge @FormCompra.ClasseSituacao(c.Situacao)">
+                        @FormCompra.RotuloSituacao(c.Situacao)
                     </span>
                 </td>
                 <td>
@@ -130,7 +129,7 @@
                             <div class="field">
                                 <label>Data compra <span>*</span></label>
                                 <DatePicker Value="@form.DataCompra"
-                                            ValueChanged="AoMudarDataCompra"
+                                            ValueChanged="@((DateTime? d) => erroDataCompra = form.AlterarDataCompra(d, DateTime.Today))"
                                             MaxDate="@DateTime.Today"
                                             CssClass="form-input" />
                                 @if (!string.IsNullOrEmpty(erroDataCompra))
@@ -142,7 +141,7 @@
                             <div class="field">
                                 <label>Previsão entrega</label>
                                 <DatePicker Value="@form.DataPrevisaoEntrega"
-                                            ValueChanged="AoMudarDataPrevisao"
+                                            ValueChanged="@((DateTime? d) => erroDataPrevisao = form.AlterarDataPrevisao(d))"
                                             MinDate="@form.DataCompra"
                                             CssClass="form-input" />
                                 @if (!string.IsNullOrEmpty(erroDataPrevisao))
@@ -154,78 +153,9 @@
 
                         @if (ChavePronta)
                         {
-                            <div class="item-draft" style="background:#f8faff;border:1px solid #e2e6ed;border-radius:10px;padding:14px 16px;margin-top:12px">
-                                <strong>Adicionar item</strong>
-
-                                <div class="form-grid" style="--cols: minmax(220px, 1.5fr) 70px 110px 130px 110px 130px 130px 140px auto; align-items:end; margin-top:8px">
-                                    <div class="field">
-                                        <label>Produto <span>*</span></label>
-                                        <ProdutoField Value="@draft.IdProduto"
-                                                      Placeholder="Selecione um produto..."
-                                                      OnSearch="AbrirConsultaProdutos" />
-                                    </div>
-
-                                    <div class="field">
-                                        <label>Unidade</label>
-                                        <input class="form-input"
-                                               value="@(string.IsNullOrEmpty(draft.Unidade) ? "-" : draft.Unidade)"
-                                               readonly />
-                                    </div>
-
-                                    <div class="field">
-                                        <label>Quantidade</label>
-                                        <InputNumero class="form-input text-right"
-                                                     @bind-Value="draft.Quantidade"
-                                                     @bind-Value:after="AoMudarQuantidadeOuValor" />
-                                    </div>
-
-                                    <div class="field">
-                                        <label>Valor unitário</label>
-                                        <InputNumero class="form-input text-right"
-                                                     @bind-Value="draft.ValorUnitario"
-                                                     @bind-Value:after="AoMudarQuantidadeOuValor" />
-                                    </div>
-
-                                    <div class="field">
-                                        <label>Desconto (%)</label>
-                                        <InputNumero class="form-input text-right"
-                                                     @bind-Value="draft.DescontoPercentual"
-                                                     @bind-Value:after="AoMudarDescontoPercentual" />
-                                    </div>
-
-                                    <div class="field">
-                                        <label>Desconto unitário (R$)</label>
-                                        <InputNumero class="form-input text-right"
-                                                     @bind-Value="draft.DescontoValor"
-                                                     @bind-Value:after="AoMudarDescontoValor" />
-                                        @if (draft.DescontoValor > (draft.ValorUnitario ?? 0) && draft.DescontoValor > 0)
-                                        {
-                                            <small style="color:#b45309">Desconto maior que o valor unitário</small>
-                                        }
-                                    </div>
-
-                                    <div class="field">
-                                        <label>Valor bruto</label>
-                                        <input class="form-input text-right"
-                                               value="@draft.Bruto.ToString("C2", Br)"
-                                               readonly />
-                                    </div>
-
-                                    <div class="field">
-                                        <label>Valor c/ desconto</label>
-                                        <input class="form-input text-right"
-                                               value="@draft.Liquido.ToString("C2", Br)"
-                                               readonly />
-                                    </div>
-
-                                    <div class="field">
-                                        <label>&nbsp;</label>
-                                        <button type="button" class="btn-primary" @onclick="AdicionarItem">
-                                            Adicionar
-                                        </button>
-                                    </div>
-                                </div>
-                            </div>
+                            <CompraItemNovo Rascunho="draft"
+                                            OnPesquisarProduto="AbrirConsultaProdutos"
+                                            OnAdicionar="AdicionarItem" />
                         }
                         else
                         {
@@ -234,74 +164,13 @@
                             </div>
                         }
 
-                        <div class="table-scroll" style="margin-top:12px">
-                            <table class="data-table">
-                                <thead>
-                                    <tr>
-                                        <th>Produto</th>
-                                        <th>Unid.</th>
-                                        <th class="text-right">Qtd.</th>
-                                        <th class="text-right">Vlr. Unit.</th>
-                                        <th class="text-right">Vlr. Bruto</th>
-                                        <th class="text-right">Desconto total</th>
-                                        <th class="text-right">Vlr. Líquido</th>
-                                        <th class="text-right">Rateio</th>
-                                        <th class="text-right">Custo Final (unit.)</th>
-                                        <th></th>
-                                    </tr>
-                                </thead>
-                                <tbody>
-                                    @if (form.Itens.Count == 0)
-                                    {
-                                        <tr>
-                                            <td colspan="10" class="text-center">Nenhum item adicionado.</td>
-                                        </tr>
-                                    }
-
-                                    @foreach (var item in form.Itens)
-                                    {
-                                        var descontoExcede = item.DescontoValor > item.ValorUnitario;
-
-                                        <tr @key="item.IdProduto">
-                                            <td class="cell-name">
-                                                @(string.IsNullOrEmpty(item.Nome) ? $"Produto #{item.IdProduto}" : item.Nome)
-                                            </td>
-                                            <td class="mono">@(string.IsNullOrEmpty(item.Unidade) ? "-" : item.Unidade)</td>
-                                            <td class="text-right mono">@item.Quantidade.ToString("0.###", Br)</td>
-                                            <td class="text-right mono">@item.ValorUnitario.ToString("C2", Br)</td>
-                                            <td class="text-right mono">@item.Bruto.ToString("C2", Br)</td>
-                                            <td class="text-right mono"
-                                                style="@(descontoExcede ? "color:#b45309;font-weight:700" : "")"
-                                                title="@(descontoExcede ? "Desconto unitário maior que o valor unitário" : "")">
-                                                @item.DescontoTotal.ToString("C2", Br)
-                                            </td>
-                                            <td class="text-right mono">@item.ValorTotal.ToString("C2", Br)</td>
-                                            <td class="text-right mono"
-                                                style="cursor:help"
-                                                title="@($"Frete: {item.RateioFrete.ToString("C2", Br)} · Seguro: {item.RateioSeguro.ToString("C2", Br)} · Outras: {item.RateioOutras.ToString("C2", Br)}")">
-                                                @item.RateioTotal.ToString("C2", Br)
-                                            </td>
-                                            <td class="text-right mono">
-                                                <strong>@item.CustoFinal.ToString("C2", Br)</strong>
-                                            </td>
-                                            <td class="text-right">
-                                                <button type="button"
-                                                        class="btn-secondary"
-                                                        @onclick="() => RemoverItem(item)">
-                                                    Remover
-                                                </button>
-                                            </td>
-                                        </tr>
-                                    }
-                                </tbody>
-                            </table>
-                        </div>
+                        <CompraItens Itens="form.Itens" OnRemover="RemoverItem" />
 
                         <div class="form-grid" style="--cols: 200px minmax(260px, 500px); margin-top:12px">
                             <div class="field">
                                 <label>Situação</label>
                                 <InputSelect class="form-input" @bind-Value="form.Situacao">
-                                    @foreach (var situacao in Situacoes)
+                                    @foreach (var situacao in FormCompra.Situacoes)
                                     {
                                         <option value="@situacao.Valor">@situacao.Rotulo</option>
                                     }
@@ -326,60 +195,7 @@
                             </div>
                         </div>
 
-                        <div class="form-grid" style="--cols: repeat(7, minmax(130px, 1fr))">
-                            <div class="field">
-                                <label>Produtos bruto</label>
-                                <input class="form-input text-right"
-                                       value="@form.ValorProdutos.ToString("C2", Br)"
-                                       readonly />
-                            </div>
-
-                            <div class="field">
-                                <label>Total descontos (itens)</label>
-                                <input class="form-input text-right"
-                                       value="@form.ValorDesconto.ToString("C2", Br)"
-                                       readonly />
-                            </div>
-
-                            <div class="field">
-                                <label>Produtos líquido</label>
-                                <input class="form-input text-right"
-                                       value="@((form.ValorProdutos - form.ValorDesconto).ToString("C2", Br))"
-                                       readonly />
-                            </div>
-
-                            <div class="field">
-                                <label>Valor frete</label>
-                                <InputNumero class="form-input text-right"
-                                             @bind-Value="form.ValorFrete"
-                                             @bind-Value:after="Recalcular" />
-                                <ValidationMessage For="@(() => form.ValorFrete)" />
-                            </div>
-
-                            <div class="field">
-                                <label>Valor seguro</label>
-                                <InputNumero class="form-input text-right"
-                                             @bind-Value="form.ValorSeguro"
-                                             @bind-Value:after="Recalcular" />
-                                <ValidationMessage For="@(() => form.ValorSeguro)" />
-                            </div>
-
-                            <div class="field">
-                                <label>Outras despesas</label>
-                                <InputNumero class="form-input text-right"
-                                             @bind-Value="form.OutrasDespesas"
-                                             @bind-Value:after="Recalcular" />
-                                <ValidationMessage For="@(() => form.OutrasDespesas)" />
-                            </div>
-
-                            <div class="field">
-                                <label>Valor total da compra</label>
-                                <input class="form-input text-right"
-                                       style="font-weight:700"
-                                       value="@form.ValorTotal.ToString("C2", Br)"
-                                       readonly />
-                            </div>
-                        </div>
+                        <CompraTotais Form="form" OnAlterado="StateHasChanged" />
                     </div>
                 </div>
             </ChildContent>
@@ -446,26 +262,15 @@
               OnClose="FecharToast" />
 
 @code {
-    private static readonly (string Valor, string Rotulo)[] Situacoes =
-    [
-        ("ABERTA", "Aberta"),
-        ("APROVADA", "Aprovada"),
-        ("PARCIAL", "Parcial"),
-        ("RECEBIDA", "Recebida"),
-        ("CANCELADA", "Cancelada")
-    ];
-
     private List<Compras>? todos;
 
     private FormCompra form = new();
-    private ItemDraft draft = new();
+    private ItemCompraRascunho draft = new();
     private EditForm? editForm;
 
     private string filtro = "";
-    private string dataCompraTexto = DateTime.Today.ToString("dd/MM/yyyy", Br);
-    private string dataPrevisaoTexto = "";
-    private string erroDataCompra = "";
-    private string erroDataPrevisao = "";
+    private string? erroDataCompra;
+    private string? erroDataPrevisao;
 
     private bool carregando = true;
     private bool mostrandoForm;
@@ -492,7 +297,7 @@
             return todos.Where(c =>
             {
                 var texto = $"{c.NumeroCompra} {NomeFornecedor(c)} " +
-                            $"{c.Condicao?.CondicaoPagamento} {RotuloSituacao(c.Situacao)} " +
+                            $"{c.Condicao?.CondicaoPagamento} {FormCompra.RotuloSituacao(c.Situacao)} " +
                             $"{c.DataCompra.ToString("dd/MM/yyyy", Br)}";
 
                 return texto.Contains(pesquisa, StringComparison.OrdinalIgnoreCase);
@@ -502,18 +307,6 @@
 
     private static string NomeFornecedor(Compras c) =>
         c.Fornecedor?.Fornecedor is { Length: > 0 } nome ? nome : $"#{c.IdFornecedor}";
-
-    private static string RotuloSituacao(string? situacao) =>
-        Situacoes.FirstOrDefault(x => x.Valor == situacao).Rotulo ?? situacao ?? "";
-
-    private static string ClasseSituacao(string? situacao) => situacao switch
-    {
-        "RECEBIDA" => "status-ativo",
-        "CANCELADA" => "status-inativo",
-        _ => "status-pendente"
-    };
-
-    private static decimal R2(decimal valor) => Dinheiro.Arredondar(valor);
 
     protected override async Task OnInitializedAsync() => await CarregarAsync();
 
@@ -541,12 +334,9 @@
     {
         if (SemPermissao(ModulosSistema.Compras, Acao.Incluir)) return;
         form = new FormCompra();
-        draft = new ItemDraft();
-
-        dataCompraTexto = DateTime.Today.ToString("dd/MM/yyyy", Br);
-        dataPrevisaoTexto = "";
-        erroDataCompra = "";
-        erroDataPrevisao = "";
+        draft = new ItemCompraRascunho();
+        erroDataCompra = null;
+        erroDataPrevisao = null;
 
         MarcarComoOriginal(ChaveForm());
         mostrandoForm = true;
@@ -579,7 +369,7 @@
                 OutrasDespesas = compra.OutrasDespesas,
                 Observacoes = compra.Observacoes,
                 Situacao = compra.Situacao,
-                Itens = (compra.Produtos ?? []).Select(p => new FormItem
+                Itens = (compra.Produtos ?? []).Select(p => new FormItemCompra
                 {
                     IdProduto = p.IdProduto,
                     Nome = p.Produto?.Produto ?? "",
@@ -591,13 +381,11 @@
                 }).ToList()
             };
 
-            dataCompraTexto = form.DataCompra.ToString("dd/MM/yyyy", Br);
-            dataPrevisaoTexto = form.DataPrevisaoEntrega?.ToString("dd/MM/yyyy", Br) ?? "";
-            erroDataCompra = "";
-            erroDataPrevisao = "";
+            erroDataCompra = null;
+            erroDataPrevisao = null;
 
-            draft = new ItemDraft();
-            Recalcular();
+            draft = new ItemCompraRascunho();
+            form.Recalcular();
             MarcarComoOriginal(ChaveForm());
             mostrandoForm = true;
         }
@@ -608,22 +396,7 @@
         }
     }
 
-    private string ChaveForm() =>
-        string.Join("|",
-            form.NumeroCompra,
-            form.IdFornecedor,
-            form.DataCompra,
-            form.DataPrevisaoEntrega,
-            form.IdCondicaoPagamento,
-            form.ValorFrete,
-            form.ValorSeguro,
-            form.OutrasDespesas,
-            form.Observacoes,
-            form.Situacao,
-            dataCompraTexto,
-            dataPrevisaoTexto,
-            string.Join(";", form.Itens.Select(item =>
-                $"{item.IdProduto},{item.Quantidade},{item.ValorUnitario},{item.DescontoPercentual},{item.DescontoValor}")));
+    private string ChaveForm() => form.Chave();
 
     private void TentarFechar()
     {
@@ -639,182 +412,23 @@
         consultaProdutosAberta = false;
     }
 
-    private bool TentarLerData(string? texto, out DateTime data)
-    {
-        return DateTime.TryParseExact(
-            texto?.Trim(),
-            "dd/MM/yyyy",
-            Br,
-            DateTimeStyles.None,
-            out data);
-    }
-
-    private void AoMudarDataCompra()
-    {
-        erroDataCompra = "";
-
-        if (!TentarLerData(dataCompraTexto, out var data))
-        {
-            erroDataCompra = "Informe uma data válida no formato DD/MM/AAAA.";
-            return;
-        }
-
-        if (data.Date > DateTime.Today)
-        {
-            erroDataCompra = "A data da compra não pode ser futura.";
-            return;
-        }
-
-        form.DataCompra = data.Date;
-
-        if (form.DataPrevisaoEntrega is { } previsao && previsao.Date < form.DataCompra.Date)
-        {
-            form.DataPrevisaoEntrega = form.DataCompra.Date;
-            dataPrevisaoTexto = form.DataPrevisaoEntrega.Value.ToString("dd/MM/yyyy", Br);
-        }
-
-        erroDataPrevisao = "";
-    }
-
-    private void AoMudarDataPrevisao()
-    {
-        erroDataPrevisao = "";
-
-        if (string.IsNullOrWhiteSpace(dataPrevisaoTexto))
-        {
-            form.DataPrevisaoEntrega = null;
-            return;
-        }
-
-        if (!TentarLerData(dataPrevisaoTexto, out var previsao))
-        {
-            erroDataPrevisao = "Informe uma data válida no formato DD/MM/AAAA.";
-            return;
-        }
-
-        if (TentarLerData(dataCompraTexto, out var dataCompra) && previsao.Date < dataCompra.Date)
-        {
-            erroDataPrevisao = "A previsão não pode ser anterior à data da compra.";
-            return;
-        }
-
-        form.DataPrevisaoEntrega = previsao.Date;
-    }
-
-    private void AoMudarQuantidadeOuValor()
-    {
-        draft.DescontoValor = CalculoNota.DescontoUnitario(draft.ValorUnitario ?? 0, draft.DescontoPercentual);
-    }
-
-    private void AoMudarDescontoPercentual()
-    {
-        draft.DescontoValor = CalculoNota.DescontoUnitario(draft.ValorUnitario ?? 0, draft.DescontoPercentual);
-    }
-
-    private void AoMudarDescontoValor()
-    {
-        draft.DescontoPercentual = CalculoNota.PercentualDoDesconto(draft.ValorUnitario ?? 0, draft.DescontoValor);
-    }
-
     private void AdicionarItem()
     {
-        if (draft.IdProduto == 0)
+        if (form.Adicionar(draft) is { } erro)
         {
-            MostrarToast("Selecione um produto.", false);
+            MostrarToast(erro, false);
             return;
         }
 
-        if (draft.Quantidade is null or <= 0)
-        {
-            MostrarToast("Informe uma quantidade maior que zero.", false);
-            return;
-        }
-
-        if (draft.ValorUnitario is null or < 0)
-        {
-            MostrarToast("Informe um valor unitário válido.", false);
-            return;
-        }
-
-        if (draft.DescontoPercentual < 0 || draft.DescontoValor < 0)
-        {
-            MostrarToast("O desconto não pode ser negativo.", false);
-            return;
-        }
-
-        if (draft.DescontoValor > draft.ValorUnitario.Value)
-        {
-            MostrarToast("O desconto unitário não pode ser maior que o valor unitário.", false);
-            return;
-        }
-
-        if (draft.DescontoPercentual > 100)
-        {
-            MostrarToast("O desconto percentual não pode ultrapassar 100%.", false);
-            return;
-        }
-
-        if (form.Itens.Any(item => item.IdProduto == draft.IdProduto))
-        {
-            MostrarToast("Este produto já foi adicionado à compra.", false);
-            return;
-        }
-
-        form.Itens.Add(new FormItem
-        {
-            IdProduto = draft.IdProduto,
-            Nome = draft.Nome,
-            Unidade = draft.Unidade,
-            Quantidade = draft.Quantidade.Value,
-            ValorUnitario = draft.ValorUnitario.Value,
-            DescontoPercentual = draft.DescontoPercentual,
-            DescontoValor = draft.DescontoValor
-        });
-
-        draft = new ItemDraft();
-        Recalcular();
+        draft = new ItemCompraRascunho();
     }
 
-    private void RemoverItem(FormItem item)
-    {
-        form.Itens.Remove(item);
-        Recalcular();
-    }
-
-    private void Recalcular()
-    {
-        // Totais, rateio de frete/seguro/outras e custo final: Utils/CalculoNota (testado), a mesma conta
-        // das notas de entrada e de saída e do pedido de compra.
-        var calculo = CalculoNota.Calcular(
-            form.Itens.Select(i => new CalculoNota.Item(i.Quantidade, i.ValorUnitario, i.DescontoTotal)).ToList(),
-            form.ValorFrete,
-            form.ValorSeguro,
-            form.OutrasDespesas);
-
-        for (var indice = 0; indice < form.Itens.Count; indice++)
-        {
-            var item = form.Itens[indice];
-            var calculado = calculo.Itens[indice];
-
-            item.ValorTotal = calculado.ValorTotal;
-            item.RateioFrete = calculado.RateioFrete;
-            item.RateioSeguro = calculado.RateioSeguro;
-            item.RateioOutras = calculado.RateioOutras;
-            item.CustoFinal = calculado.CustoFinal;
-        }
-
-        form.ValorProdutos = calculo.ValorProdutos;
-        form.ValorDesconto = calculo.ValorDesconto;
-        form.ValorTotal = calculo.ValorTotal;
-    }
+    private void RemoverItem(FormItemCompra item) => form.Remover(item);
 
     private async Task SalvarAsync()
     {
         if (SemPermissao(ModulosSistema.Compras, form.Novo ? Acao.Incluir : Acao.Editar)) return;
         if (salvando) return;
-
-        AoMudarDataCompra();
-        AoMudarDataPrevisao();
 
         if (!string.IsNullOrEmpty(erroDataCompra))
         {
@@ -864,7 +478,7 @@
             }
         }
 
-        Recalcular();
+        form.Recalcular();
         salvando = true;
 
         try
@@ -1047,80 +661,5 @@
         {
             excluindo = false;
         }
-    }
-
-    private class FormCompra
-    {
-        public bool Novo { get; set; } = true;
-
-        public int NumeroCompra { get; set; }
-
-        [Range(1, int.MaxValue, ErrorMessage = "Selecione um fornecedor.")]
-        public int IdFornecedor { get; set; }
-
-        [Required(ErrorMessage = "Informe a data da compra.")]
-        public DateTime DataCompra { get; set; } = DateTime.Today;
-
-        public DateTime? DataPrevisaoEntrega { get; set; }
-
-        public int IdCondicaoPagamento { get; set; }
-
-        public decimal ValorProdutos { get; set; }
-        public decimal ValorDesconto { get; set; }
-        public decimal ValorTotal { get; set; }
-
-        [Range(0, double.MaxValue, ErrorMessage = "Valor inválido.")]
-        public decimal ValorFrete { get; set; }
-
-        [Range(0, double.MaxValue, ErrorMessage = "Valor inválido.")]
-        public decimal ValorSeguro { get; set; }
-
-        [Range(0, double.MaxValue, ErrorMessage = "Valor inválido.")]
-        public decimal OutrasDespesas { get; set; }
-
-        [StringLength(500, ErrorMessage = "As observações aceitam até 500 caracteres.")]
-        public string? Observacoes { get; set; }
-
-        public string Situacao { get; set; } = "ABERTA";
-
-        public List<FormItem> Itens { get; set; } = [];
-    }
-
-    private class FormItem
-    {
-        public int IdProduto { get; set; }
-        public string Nome { get; set; } = "";
-        public string Unidade { get; set; } = "";
-
-        public decimal Quantidade { get; set; }
-        public decimal ValorUnitario { get; set; }
-        public decimal DescontoPercentual { get; set; }
-        public decimal DescontoValor { get; set; }
-
-        public decimal ValorTotal { get; set; }
-        public decimal RateioFrete { get; set; }
-        public decimal RateioSeguro { get; set; }
-        public decimal RateioOutras { get; set; }
-        public decimal CustoFinal { get; set; }
-
-        public decimal Bruto => Quantidade * ValorUnitario;
-        public decimal DescontoTotal => R2(DescontoValor * Quantidade);
-        public decimal RateioTotal => RateioFrete + RateioSeguro + RateioOutras;
-    }
-
-    private class ItemDraft
-    {
-        public int IdProduto { get; set; }
-        public string Nome { get; set; } = "";
-        public string Unidade { get; set; } = "";
-
-        public decimal? Quantidade { get; set; }
-        public decimal? ValorUnitario { get; set; }
-        public decimal DescontoPercentual { get; set; }
-        public decimal DescontoValor { get; set; }
-
-        public decimal Bruto => (Quantidade ?? 0) * (ValorUnitario ?? 0);
-        public decimal DescontoTotal => R2(DescontoValor * (Quantidade ?? 0));
-        public decimal Liquido => R2(Bruto - DescontoTotal);
     }
 }

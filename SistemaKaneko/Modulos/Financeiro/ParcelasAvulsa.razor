@@ -1,0 +1,78 @@
+﻿@namespace SistemaKaneko.Telas
+@* Prévia das parcelas da conta avulsa (geradas pela condição na página): o usuário ajusta vencimento, valor e
+   forma de pagamento; a soma tem de fechar o valor original (conferido de novo ao gravar). *@
+
+@if (Parcelas.Count > 0)
+{
+    <div class="form-section">
+        <div class="section-heading">
+            <h3>Parcelas geradas</h3>
+            <span class="text-muted">@Parcelas.Count parcela(s)</span>
+        </div>
+
+        <div class="table-scroll">
+            <table class="data-table">
+                <thead>
+                    <tr>
+                        <th class="text-right">Parcela</th>
+                        <th>Vencimento</th>
+                        <th class="text-right">Valor</th>
+                        <th>Forma de pagamento</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    @foreach (var parcela in Parcelas)
+                    {
+                        <tr @key="parcela.NumeroParcela">
+                            <td class="text-right mono">@parcela.NumeroParcela</td>
+                            <td>
+                                <DatePicker Value="@parcela.DataVencimento"
+                                            ValueChanged="@((DateTime? valor) => { if (valor.HasValue) parcela.DataVencimento = valor.Value; })"
+                                            CssClass="form-input" />
+                            </td>
+                            <td>
+                                <InputNumero TValue="decimal"
+                                             class="form-input text-right"
+                                             @bind-Value="parcela.Valor"
+                                             min="0.01"
+                                             step="any" />
+                            </td>
+                            <td>
+                                <select class="form-input" @bind="parcela.IdFormaPagamento">
+                                    <option value="">Selecione...</option>
+                                    @foreach (var forma in Formas)
+                                    {
+                                        <option value="@forma.IdFormaPagamento">@forma.FormaPagamento</option>
+                                    }
+                                </select>
+                            </td>
+                        </tr>
+                    }
+                </tbody>
+                <tfoot>
+                    <tr>
+                        <td colspan="2" class="text-right"><strong>Total das parcelas</strong></td>
+                        <td class="text-right mono"><strong>@Total.ToString("C2", Br)</strong></td>
+                        <td></td>
+                    </tr>
+                </tfoot>
+            </table>
+        </div>
+
+        @if (Dinheiro.Arredondar(Total) != Dinheiro.Arredondar(ValorOriginal))
+        {
+            <div class="form-hint">
+                A soma das parcelas deve ser igual ao valor original:
+                @ValorOriginal.ToString("C2", Br).
+            </div>
+        }
+    </div>
+}
+
+@code {
+    [Parameter, EditorRequired] public List<ParcelaAvulsa> Parcelas { get; set; } = [];
+    [Parameter] public List<FormasPagamento> Formas { get; set; } = [];
+    [Parameter] public decimal ValorOriginal { get; set; }
+
+    private decimal Total => Parcelas.Sum(p => p.Valor);
+}

@@ -1,0 +1,82 @@
+﻿@namespace SistemaKaneko.Telas
+@* Quadro "Adicionar item" do pedido de compra: produto, quantidade, valor e desconto (% ou R$ por unidade).
+   O rascunho é da página; Adicionar avisa a página (OnAdicionar), que inclui no formulário. *@
+
+<div class="item-draft" style="background:#f8faff;border:1px solid #e2e6ed;border-radius:10px;padding:14px 16px;margin-top:12px">
+    <strong>Adicionar item</strong>
+
+    <div class="form-grid" style="--cols: minmax(220px, 1.5fr) 70px 110px 130px 110px 130px 130px 140px auto; align-items:end; margin-top:8px">
+        <div class="field">
+            <label>Produto <span>*</span></label>
+            <ProdutoField Value="@Rascunho.IdProduto"
+                          Placeholder="Selecione um produto..."
+                          OnSearch="OnPesquisarProduto" />
+        </div>
+
+        <div class="field">
+            <label>Unidade</label>
+            <input class="form-input"
+                   value="@(string.IsNullOrEmpty(Rascunho.Unidade) ? "-" : Rascunho.Unidade)"
+                   readonly />
+        </div>
+
+        <div class="field">
+            <label>Quantidade</label>
+            <InputNumero class="form-input text-right"
+                         @bind-Value="Rascunho.Quantidade"
+                         @bind-Value:after="Rascunho.RecalcularDescontoValor" />
+        </div>
+
+        <div class="field">
+            <label>Valor unitário</label>
+            <InputNumero class="form-input text-right"
+                         @bind-Value="Rascunho.ValorUnitario"
+                         @bind-Value:after="Rascunho.RecalcularDescontoValor" />
+        </div>
+
+        <div class="field">
+            <label>Desconto (%)</label>
+            <InputNumero class="form-input text-right"
+                         @bind-Value="Rascunho.DescontoPercentual"
+                         @bind-Value:after="Rascunho.RecalcularDescontoValor" />
+        </div>
+
+        <div class="field">
+            <label>Desconto unitário (R$)</label>
+            <InputNumero class="form-input text-right"
+                         @bind-Value="Rascunho.DescontoValor"
+                         @bind-Value:after="Rascunho.RecalcularDescontoPercentual" />
+            @if (Rascunho.DescontoValor > (Rascunho.ValorUnitario ?? 0) && Rascunho.DescontoValor > 0)
+            {
+                <small style="color:#b45309">Desconto maior que o valor unitário</small>
+            }
+        </div>
+
+        <div class="field">
+            <label>Valor bruto</label>
+            <input class="form-input text-right"
+                   value="@Rascunho.Bruto.ToString("C2", Br)"
+                   readonly />
+        </div>
+
+        <div class="field">
+            <label>Valor c/ desconto</label>
+            <input class="form-input text-right"
+                   value="@Rascunho.Liquido.ToString("C2", Br)"
+                   readonly />
+        </div>
+
+        <div class="field">
+            <label>&nbsp;</label>
+            <button type="button" class="btn-primary" @onclick="OnAdicionar">
+                Adicionar
+            </button>
+        </div>
+    </div>
+</div>
+
+@code {
+    [Parameter, EditorRequired] public ItemCompraRascunho Rascunho { get; set; } = default!;
+    [Parameter] public EventCallback OnPesquisarProduto { get; set; }
+    [Parameter] public EventCallback OnAdicionar { get; set; }
+}

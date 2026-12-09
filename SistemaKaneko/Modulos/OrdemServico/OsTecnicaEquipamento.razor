@@ -1,0 +1,150 @@
+﻿@namespace SistemaKaneko.Telas
+@using SistemaKaneko.Components.LookUps
+@* Dados do equipamento (aba Equipamento): sistema, Office, senha, componentes e HD/SSD.
+   Processador, placa-mãe, memória e HD/SSD são produtos escolhidos na consulta da página (OnPesquisar*). *@
+
+<div class="os-subtitle">Dados do equipamento</div>
+
+<div class="form-grid" style="--cols: minmax(180px, 1fr) minmax(180px, 1fr) 140px">
+    <div class="field">
+        <label>Sistema operacional</label>
+        <InputUpper class="form-input" @bind-Value="Form.SistemaOperacional" maxlength="10" />
+        <ValidationMessage For="@(() => Form.SistemaOperacional)" />
+    </div>
+
+    <div class="field">
+        <label>Office</label>
+        <InputUpper class="form-input" @bind-Value="Form.VersaoOffice" maxlength="10" />
+        <ValidationMessage For="@(() => Form.VersaoOffice)" />
+    </div>
+
+    <div class="field-check">
+        <label class="check-row">
+            <InputCheckbox @bind-Value="Form.OfficeAtivo" />
+            Office ativo
+        </label>
+    </div>
+</div>
+
+<div class="form-grid" style="--cols: minmax(200px, 1fr) 130px 190px">
+    <div class="field">
+        <label>Senha</label>
+        <InputText class="form-input" @bind-Value="Form.Senha" maxlength="30" />
+        <ValidationMessage For="@(() => Form.Senha)" />
+    </div>
+
+    <div class="field-check">
+        <label class="check-row">
+            <InputCheckbox @bind-Value="Form.TemLacres" />
+            Tem lacres
+        </label>
+    </div>
+
+    <div class="field-check">
+        <label class="check-row">
+            <InputCheckbox @bind-Value="Form.EquipamentoLiga" />
+            Equipamento liga
+        </label>
+    </div>
+</div>
+
+<div class="form-grid" style="--cols: minmax(220px, 1.4fr) minmax(220px, 1.4fr) 160px 160px">
+    <div class="field">
+        <label>Processador</label>
+        <ProdutoField Value="@Form.IdProcessador"
+                      Placeholder="Pesquisar processador..."
+                      OnSearch="OnPesquisarProcessador" />
+    </div>
+
+    <div class="field">
+        <label>Placa-mãe</label>
+        <ProdutoField Value="@Form.IdPlacaMae"
+                      Placeholder="Pesquisar placa-mãe..."
+                      OnSearch="OnPesquisarPlacaMae" />
+    </div>
+
+    <div class="field">
+        <label>Socket</label>
+        <InputUpper class="form-input" @bind-Value="Form.Socket" maxlength="150" />
+        <ValidationMessage For="@(() => Form.Socket)" />
+    </div>
+
+    <div class="field">
+        <label>BIOS</label>
+        <InputUpper class="form-input" @bind-Value="Form.Bios" maxlength="15" />
+        <ValidationMessage For="@(() => Form.Bios)" />
+    </div>
+</div>
+
+<div class="form-grid" style="--cols: minmax(260px, 1fr) 160px">
+    <div class="field">
+        <label>Memória (tipo)</label>
+        <ProdutoField Value="@Form.IdMemoria"
+                      Placeholder="Pesquisar memória..."
+                      OnSearch="OnPesquisarMemoria" />
+    </div>
+
+    <div class="field">
+        <label>Máx.</label>
+        <InputUpper class="form-input" @bind-Value="Form.MemoriaMax" maxlength="150" />
+        <ValidationMessage For="@(() => Form.MemoriaMax)" />
+    </div>
+</div>
+
+<div class="os-subtitle">HD / SSD</div>
+
+<div class="form-grid" style="--cols: minmax(280px, 520px)">
+    <div class="field">
+        <LookupField Value=""
+                     Placeholder="Pesquisar HD / SSD para adicionar..."
+                     OnSearch="OnPesquisarArmazenamento" />
+    </div>
+</div>
+
+<div class="os-table-section">
+    <div class="table-scroll">
+        <table class="data-table">
+            <thead>
+                <tr>
+                    <th class="text-right" style="width:90px">Código</th>
+                    <th>Armazenamento</th>
+                    <th style="width:220px">Usado</th>
+                    <th></th>
+                </tr>
+            </thead>
+            <tbody>
+                @if (Form.Armazenamentos.Count == 0)
+                {
+                    <tr><td colspan="4" class="text-center">Nenhum HD / SSD adicionado.</td></tr>
+                }
+
+                @foreach (var item in Form.Armazenamentos)
+                {
+                    <tr @key="item.IdProduto">
+                        <td class="text-right mono">@item.IdProduto</td>
+                        <td class="cell-name">
+                            @(string.IsNullOrEmpty(item.Nome) ? $"Produto #{item.IdProduto}" : item.Nome)
+                        </td>
+                        <td>
+                            <InputUpper class="form-input" @bind-Value="item.Usado" maxlength="150" />
+                        </td>
+                        <td class="text-right">
+                            <button type="button" class="btn-secondary"
+                                    @onclick="() => Form.Armazenamentos.Remove(item)">
+                                Remover
+                            </button>
+                        </td>
+                    </tr>
+                }
+            </tbody>
+        </table>
+    </div>
+</div>
+
+@code {
+    [Parameter, EditorRequired] public FormOsTecnica Form { get; set; } = default!;
+    [Parameter] public EventCallback OnPesquisarProcessador { get; set; }
+    [Parameter] public EventCallback OnPesquisarPlacaMae { get; set; }
+    [Parameter] public EventCallback OnPesquisarMemoria { get; set; }
+    [Parameter] public EventCallback OnPesquisarArmazenamento { get; set; }
+}

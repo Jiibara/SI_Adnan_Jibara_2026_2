@@ -1,0 +1,71 @@
+﻿@namespace SistemaKaneko.Telas
+@* Filtros da lista de contas avulsas: texto, fornecedor, situação e faixa de vencimento.
+   A lista fica na página: toda mudança avisa (OnAlterado) para ela se refazer. *@
+
+<div class="table-toolbar">
+    <SearchBox Value="@Filtro.Texto" ValueChanged="@((string v) => Alterar(() => Filtro.Texto = v))"
+               Placeholder="Pesquisar nota, fornecedor ou parcela..." />
+
+    <div class="form-grid" style="--cols: minmax(170px, 1fr) minmax(150px, 1fr) minmax(140px, 1fr) minmax(140px, 1fr); flex: 1;">
+        <div class="field">
+            <label>Fornecedor</label>
+            <select class="form-input" value="@Filtro.Fornecedor"
+                    @onchange="AlterarFornecedor">
+                <option value="">Todos</option>
+                @foreach (var fornecedor in Fornecedores)
+                {
+                    <option value="@fornecedor.IdFornecedor">@fornecedor.Fornecedor</option>
+                }
+            </select>
+        </div>
+
+        <div class="field">
+            <label>Situação</label>
+            <select class="form-input" value="@Filtro.Situacao"
+                    @onchange="AlterarSituacao">
+                <option value="">Todas</option>
+                <option value="PENDENTE">Pendente</option>
+                <option value="PARCIAL">Parcial</option>
+                <option value="PAGA">Paga</option>
+                <option value="VENCIDA">Vencida</option>
+                <option value="CANCELADA">Cancelada</option>
+            </select>
+        </div>
+
+        <div class="field">
+            <label>Vencimento inicial</label>
+            <DatePicker Value="@Filtro.VencimentoInicial"
+                        ValueChanged="@((DateTime? d) => Alterar(() => Filtro.VencimentoInicial = d))"
+                        CssClass="form-input" />
+        </div>
+
+        <div class="field">
+            <label>Vencimento final</label>
+            <DatePicker Value="@Filtro.VencimentoFinal"
+                        ValueChanged="@((DateTime? d) => Alterar(() => Filtro.VencimentoFinal = d))"
+                        CssClass="form-input" />
+        </div>
+    </div>
+
+    @if (Filtro.Ativo)
+    {
+        <button type="button" class="btn-secondary" @onclick="() => Alterar(Filtro.Limpar)">
+            Limpar
+        </button>
+    }
+</div>
+
+@code {
+    [Parameter, EditorRequired] public FiltroContaAvulsa Filtro { get; set; } = default!;
+    [Parameter] public List<Fornecedores> Fornecedores { get; set; } = [];
+    [Parameter] public EventCallback OnAlterado { get; set; }
+
+    private Task AlterarFornecedor(ChangeEventArgs e) => Alterar(() => Filtro.Fornecedor = e.Value?.ToString() ?? "");
+    private Task AlterarSituacao(ChangeEventArgs e) => Alterar(() => Filtro.Situacao = e.Value?.ToString() ?? "");
+
+    private Task Alterar(Action mudanca)
+    {
+        mudanca();
+        return OnAlterado.InvokeAsync();
+    }
+}
