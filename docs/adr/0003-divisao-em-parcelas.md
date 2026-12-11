@@ -14,7 +14,7 @@ que fica gravado.
   0,005 → 0,01), nunca com o padrão do .NET (que arredonda meio centavo para o par).
 - Ao dividir, cada parcela é calculada pelo percentual e arredondada **para baixo**; a **última fecha o total**.
   Ex.: R$ 50,00 em 33,33% / 33,33% / 33,34% = 16,66 + 16,66 + 16,68.
-- A divisão é feita sempre por `Utils/Parcelamento.Dividir`, tanto na geração das contas quanto nas prévias das
+- A divisão é feita sempre por `Backend/Utils/Parcelamento.Dividir`, tanto na geração das contas quanto nas prévias das
   telas.
 
 ## Alternativas descartadas

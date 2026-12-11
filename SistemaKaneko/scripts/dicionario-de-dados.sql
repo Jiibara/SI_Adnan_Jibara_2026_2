@@ -1,7 +1,7 @@
 -- Gera o dicionário de dados (Markdown) a partir do próprio banco: colunas, tipos, nulidade, padrões,
 -- chaves primárias/estrangeiras e índices únicos. As descrições ficam nas listas abaixo.
 --
--- Como gerar (num banco montado pelas migrações de Migracoes/, ex.: kerp_teste):
+-- Como gerar (num banco montado pelas migrações de Backend/Migracoes/, ex.: kerp_teste):
 --   psql -h 127.0.0.1 -p 5432 -U adminkerp -d kerp_teste -X -q -t -A -f scripts/dicionario-de-dados.sql -o ../docs/especificacao/07-dicionario-de-dados.md
 --
 -- Tabela nova: acrescente a descrição em "descricao_tabela" (e, se precisar, colunas em "descricao_coluna").

@@ -1,4 +1,4 @@
-﻿# Cria um banco local vazio e aplica as migrações de Migracoes/ (só a estrutura, sem dados),
+﻿# Cria um banco local vazio e aplica as migrações de Backend/Migracoes/ (só a estrutura, sem dados),
 # para rodar o sistema sem o túnel SSH (perfil "local" do launchSettings).
 #
 # Uso:  powershell -ExecutionPolicy Bypass -File scripts\banco-local.ps1

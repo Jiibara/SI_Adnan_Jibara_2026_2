@@ -12,7 +12,7 @@ compras ficou pendente justamente por isso.
 
 ## Decisão
 
-- A estrutura vem de **migrações numeradas** em `SistemaKaneko/Migracoes/` (`0001_estrutura-inicial.sql` é o antigo
+- A estrutura vem de **migrações numeradas** em `SistemaKaneko/Backend/Migracoes/` (até 2026-12-11, `SistemaKaneko/Migracoes/`) (`0001_estrutura-inicial.sql` é o antigo
   `criar-banco.sql`; `0002_...` em diante, as mudanças). Vão embutidas no sistema.
 - A biblioteca **DbUp** aplica as que faltam, em ordem, cada uma na sua transação, e anota as aplicadas na tabela
   `schemaversions`. Rodar de novo não faz nada. Migração aplicada não é editada.

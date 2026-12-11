@@ -33,28 +33,24 @@ BCrypt · xUnit.
 ## Estrutura do repositório
 
 ```
-├── SistemaKaneko/                  Aplicação (Blazor Server)
-│   ├── Modulos/                    Um por módulo: modelos, repositórios (Npgsql), telas e consultas
-│   │   ├── Localizacao/            Países, estados, cidades
-│   │   ├── Parceiros/              Clientes, fornecedores, transportadores, veículos, contatos
-│   │   ├── Funcionarios/           Funcionários e funções
-│   │   ├── Produtos/               Produtos, marcas, modelos, categorias e movimentos de estoque
-│   │   ├── Servicos/               Serviços, procedimentos, categorias
-│   │   ├── OrdemServico/           OS (abertura, técnica), aparelhos, defeitos, situações
-│   │   ├── Compras/                Pedidos de compra
-│   │   ├── Fiscal/                 Notas de entrada, saída e serviço
-│   │   ├── Financeiro/             Condições e formas de pagamento, contas a pagar e a receber
-│   │   ├── Usuarios/               Usuários, permissões, recuperação de senha
-│   │   └── Painel/                 Tela inicial
-│   ├── Components/                 Componentes compartilhados, layout, login e base das consultas
-│   ├── Data/                       Transação com auditoria (Banco.cs) e migrações do banco (Migracoes.cs)
-│   ├── Migracoes/                  Scripts numerados que criam e atualizam o banco (0001_..., 0002_...)
-│   ├── Seguranca/                  Catálogo de módulos, perfis, permissões e autorização por tela
-│   ├── Utils/                      CPF/CNPJ, formatação, textos
+├── SistemaKaneko/                  Aplicação (Blazor Server), dividida em Backend/ e Frontend/
+│   ├── Backend/                    Dados e regras: não conhece nenhuma tela
+│   │   ├── Modulos/<módulo>/       Modelos e repositórios (Npgsql) de cada módulo
+│   │   ├── Data/                   Transação com auditoria (Banco.cs), listas paginadas, migrações (Migracoes.cs)
+│   │   ├── Migracoes/              Scripts numerados que criam e atualizam o banco (0001_..., 0002_...)
+│   │   ├── Utils/                  Cálculos e regras: notas, parcelas, juros/multa, dinheiro, CPF/CNPJ, período
+│   │   ├── Seguranca/              Catálogo de módulos, perfis prontos, token e limite da recuperação de senha
+│   │   └── Notificacoes/           E-mail (SMTP) e recuperação de senha
+│   ├── Frontend/                   Telas (Blazor)
+│   │   ├── Modulos/<módulo>/       Telas, consultas, componentes e estado das telas de cada módulo
+│   │   ├── Components/             Componentes compartilhados, layout, login e base das consultas
+│   │   ├── Seguranca/              Autorização por tela ([Modulo]) e permissões do usuário logado
+│   │   └── Utils/                  Mensagens de erro do banco e rótulos de situação das notas
+│   ├── Program.cs                  Inicialização: liga o Backend ao Frontend (serviços, login, rotas)
 │   ├── wwwroot/                    CSS (tema em css/cadastros.css) e JavaScript
 │   └── scripts/                    Scripts de apoio ao banco (ver tabela abaixo)
 ├── SistemaKaneko.Tests/            Testes automáticos (xUnit)
-│   ├── Unidade/                    Regras puras (CPF/CNPJ, perfis, histórico, situação da OS)
+│   ├── Unidade/                    Regras puras (CPF/CNPJ, perfis, situação da OS) e a divisão Frontend/Backend
 │   └── Integracao/                 Regras no banco (notas, estoque, parcelas, usuários)
 └── docs/
     ├── especificacao/              Especificação: requisitos, casos de uso, DER, dicionário, diagramas
@@ -71,7 +67,7 @@ BCrypt · xUnit.
 
 ## Configuração do banco
 
-A estrutura do banco é feita por **migrações** (DbUp): scripts numerados em `SistemaKaneko/Migracoes/`
+A estrutura do banco é feita por **migrações** (DbUp): scripts numerados em `SistemaKaneko/Backend/Migracoes/`
 (`0001_estrutura-inicial.sql` cria tabelas, view, funções, triggers de auditoria, índices e permissões do usuário
 da aplicação; os seguintes mudam o que for preciso). O comando `migrar` aplica, em ordem, os que ainda não rodaram e
 anota cada um na tabela `schemaversions`. Nenhum dado de exemplo é inserido.
@@ -146,8 +142,8 @@ Abra http://localhost:5028 e entre com o usuário criado no passo 2 da configura
   excluídos.
 - Esqueceu a senha: "Esqueceu a senha?" no login envia um link para o e-mail do usuário (seção `Email` do
   appsettings); o administrador também pode definir uma nova em Usuários > Editar.
-- Tela nova precisa entrar no catálogo `Seguranca/ModulosSistema.cs`, receber `@attribute [Modulo(...)]` e ir para o
-  menu (`Components/Layout/NavMenu.razor`); depois rode de novo `scripts/permissoes-admin.sql`.
+- Tela nova precisa entrar no catálogo `Backend/Seguranca/ModulosSistema.cs`, receber `@attribute [Modulo(...)]` e ir para o
+  menu (`Frontend/Components/Layout/NavMenu.razor`); depois rode de novo `scripts/permissoes-admin.sql`.
 
 ## Testes automáticos
 
@@ -189,7 +185,7 @@ Os testes do próprio comando `migrar` criam e apagam um banco `kerp_teste_migra
 | `dicionario-de-dados.sql` | Gera `docs/especificacao/07-dicionario-de-dados.md` a partir do banco. | `adminkerp` |
 | `os-notas.sql`, `indices-unicos.sql`, `historico-permissoes.sql`, `recuperacao-senha.sql`, `obrigatorios-not-null.sql`, `defeitos-procedimentos.sql`, `contatos.sql` | Histórico, de antes das migrações: levam um banco antigo até a estrutura da `0001` (rodar nessa ordem). Um banco novo já sai com tudo isso. | `postgres` |
 
-**Mudança no banco = migração nova** em `SistemaKaneko/Migracoes/` com o próximo número (ex.:
+**Mudança no banco = migração nova** em `SistemaKaneko/Backend/Migracoes/` com o próximo número (ex.:
 `0003_nome-da-mudanca.sql`); tabela ou sequência nova leva `GRANT` para `adminkerp` no mesmo script. Uma migração
 já aplicada não é editada: a correção vai numa migração nova.
 
@@ -211,7 +207,7 @@ pode alterar a estrutura).
 | [Requisitos não funcionais](docs/especificacao/10-requisitos-nao-funcionais.md) | Segurança, integridade, desempenho. |
 | [Glossário](docs/glossario.md) | Termos do negócio (OS, aparelho, equipamento, notas, parcelas...). |
 | [Decisões de arquitetura](docs/adr/README.md) | Regras não óbvias e por que foram escolhidas. |
-| [`SistemaKaneko/Components/README.md`](SistemaKaneko/Components/README.md) | Componentes de tela e exemplos de uso. |
+| [`SistemaKaneko/Frontend/Components/README.md`](SistemaKaneko/Frontend/Components/README.md) | Componentes de tela e exemplos de uso. |
 
 ## Licença
 

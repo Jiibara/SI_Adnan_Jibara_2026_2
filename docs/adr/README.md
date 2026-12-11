@@ -14,3 +14,4 @@ descartado. Uma decisão nova ganha o próximo número; uma decisão revista gan
 | [0007](0007-pastas-por-modulo.md) | Arquivos organizados por módulo, com os namespaces de antes |
 | [0008](0008-migracoes-com-dbup.md) | Banco criado e atualizado por migrações numeradas (DbUp), aplicadas como postgres |
 | [0009](0009-paginacao-no-servidor.md) | Listas que crescem sempre paginadas no banco, com a pesquisa no banco |
+| [0010](0010-divisao-frontend-backend.md) | Código dividido em pastas Backend/ e Frontend/, com os módulos dentro de cada uma |

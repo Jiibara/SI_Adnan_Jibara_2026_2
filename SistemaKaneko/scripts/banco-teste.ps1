@@ -1,5 +1,5 @@
 ﻿# Cria (ou recria do zero) o banco kerp_teste usado pelos testes automáticos (SistemaKaneko.Tests).
-# É um banco vazio montado pelas migrações (Migracoes/); cada teste cria os próprios dados.
+# É um banco vazio montado pelas migrações (Backend/Migracoes/); cada teste cria os próprios dados.
 # Rode este script de novo para voltar ao estado inicial.
 #
 # Uso:  powershell -ExecutionPolicy Bypass -File scripts\banco-teste.ps1

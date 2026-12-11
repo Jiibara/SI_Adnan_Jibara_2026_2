@@ -1,4 +1,4 @@
-﻿# Aplica as migrações do banco (pasta Migracoes/) que ainda não rodaram, com o usuário postgres.
+﻿# Aplica as migrações do banco (pasta Backend/Migracoes/) que ainda não rodaram, com o usuário postgres.
 # Serve para o banco local, o de testes e o do servidor pelo túnel SSH (porta 5434).
 #
 # Uso:  powershell -ExecutionPolicy Bypass -File scripts\migrar.ps1                     (kerp local, porta 5432)

@@ -10,8 +10,8 @@
   </PropertyGroup>
 
   <ItemGroup>
-    <!-- Migrações do banco (Data/Migracoes.cs): embutidas, com o nome do arquivo. -->
-    <EmbeddedResource Include="Migracoes\*.sql" LogicalName="Migracoes/%(Filename)%(Extension)" />
+    <!-- Migrações do banco (Backend/Data/Migracoes.cs): embutidas, com o nome do arquivo. -->
+    <EmbeddedResource Include="Backend\Migracoes\*.sql" LogicalName="Migracoes/%(Filename)%(Extension)" />
   </ItemGroup>
 
   <ItemGroup>

@@ -1,6 +1,7 @@
 # 0007 — Arquivos organizados por módulo, com os namespaces de antes
 
-**Situação:** aceita (2026-12-08).
+**Situação:** aceita (2026-12-08). Completada pela [0010](0010-divisao-frontend-backend.md): as pastas de módulo
+passaram a existir dos dois lados, em `Backend/Modulos/` e `Frontend/Modulos/`.
 
 ## Contexto
 

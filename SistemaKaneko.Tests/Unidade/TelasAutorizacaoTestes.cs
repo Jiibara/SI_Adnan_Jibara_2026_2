@@ -3,7 +3,7 @@ using Microsoft.AspNetCore.Components;
 
 namespace SistemaKaneko.Tests.Unidade;
 
-// O [Authorize] das telas vem dos _Imports.razor (Components/ e Modulos/), não de cada arquivo: uma tela
+// O [Authorize] das telas vem dos _Imports.razor (Frontend/Components/ e Frontend/Modulos/), não de cada arquivo: uma tela
 // movida para uma pasta sem _Imports ficaria aberta sem login. Estes testes leem os atributos compilados.
 public class TelasAutorizacaoTestes
 {

@@ -12,7 +12,7 @@ de uso, a tela traria dezenas de milhares de linhas, e cada tela aberta guardari
 ## Decisão
 
 - As seis listas (notas de entrada, saída e serviço; contas a pagar, a receber e avulsas; OS) pedem ao banco
-  **uma página de 50 linhas** e o total de registros (`Data/ListagemPaginada`: uma contagem e uma consulta com
+  **uma página de 50 linhas** e o total de registros (`Backend/Data/ListagemPaginada`: uma contagem e uma consulta com
   `LIMIT`/`OFFSET`).
 - A **pesquisa** vai para o banco: um texto só, procurado (`ILIKE`, sem diferenciar maiúsculas) nas mesmas
   colunas que a tela pesquisava (número, série, modelo, fornecedor/cliente, situação exibida, datas...). Os
